@@ -351,16 +351,11 @@ PLACE_GROUP["options"] = list(dict.fromkeys(PLACE_GROUP["options"] + list(locati
 def filter_events(query_base, args):
     """Server-side filtering translated to SQL queries."""
     for group in FILTER_GROUPS:
+        if group["key"] == "place":
+            continue
         selected = args.getlist(group["key"])
         if selected:
-            column = getattr(Event, group["key"])
-            if group["key"] == "place":
-                from sqlalchemy import or_
-                query_base = query_base.filter(or_(*[
-                    or_(column == value, column.startswith(value + " · ", autoescape=True))
-                    for value in selected]))
-            else:
-                query_base = query_base.filter(column.in_(selected))
+            query_base = query_base.filter(getattr(Event, group["key"]).in_(selected))
 
     date_from = args.get("from", "")
     date_to = args.get("to", "")
