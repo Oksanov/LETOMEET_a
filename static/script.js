@@ -1145,8 +1145,8 @@ async function welcomePage() {
       <div id="welcome-clubs"><p class="muted">Загрузка клубов…</p></div>
       <div class="home-choices welcome-column-choices welcome-club-choices"><a class="home-choice" href="#clubs/list"><span>Список клубов</span><span class="arrow" aria-hidden="true">↗</span></a><a class="home-choice" href="#clubs/create"><span>Добавить страницу клуба</span><span class="arrow" aria-hidden="true">+</span></a></div>
       </div>
-    <a class="secondary" href="#map">На карту ↗</a></div>
     </div>
+    <a class="secondary" href="#map">На карту ↗</a></div>
   </section>`;
   bindWelcomeCarousels();
   const host = content.querySelector('#welcome-clubs');
