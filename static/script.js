@@ -78,7 +78,7 @@ function filterFields(groups = filterGroups, selected = filters, includeDates = 
     }
     return `<div class="filter-location-section"><h3>${escapeHtml(node.label)}</h3><div class="chips">${body}</div></div>`;
   };
-  return groups.map(group => {
+  return groups.filter(group => group.key !== "place").map(group => {
     const nested = new Set(locationNodeValues(group.children || []));
     const options = group.options.filter(option => !nested.has(option));
     return `<fieldset class="filter-group"><legend>${escapeHtml(group.label)}</legend><div class="chips">${options.map(option => checkbox(group, option)).join('')}</div>${(group.children || []).map(node => branch(group, node)).join('')}</fieldset>`;
@@ -1138,12 +1138,14 @@ async function welcomePage() {
   content.innerHTML = `<section class="home welcome-home" aria-label="Главная">
     <div class="home-intro"><div><h1>Найдите друг друга</h1></div><a class="secondary" href="#map">На карту ↗</a></div>
     <div class="welcome-carousels">
+      <div class="welcome-column">
       ${welcomeCarousel('events','В центре внимания','Предстоящие события — по числу записавшихся',featured.length,eventSlides,'<p>Пока нет предстоящих опубликованных событий.</p><a class="primary" href="#create">Добавить событие :D</a>')}
+      <div class="home-choices welcome-column-choices"><a class="home-choice" href="#catalog"><span>Каталог событий</span><span class="arrow" aria-hidden="true">↗</span></a><a class="home-choice" href="#create"><span>Добавить своё событие</span><span class="arrow" aria-hidden="true">+</span></a></div>
+      </div>
+      <div class="welcome-column">
       <div id="welcome-clubs"><p class="muted">Загрузка клубов…</p></div>
-    </div>
-    <div class="welcome-choices">
-      <div class="home-choices"><a class="home-choice" href="#catalog"><span>Каталог событий</span><span class="arrow" aria-hidden="true">↗</span></a><a class="home-choice" href="#create"><span>Добавить своё событие</span><span class="arrow" aria-hidden="true">+</span></a></div>
-      <div class="home-choices welcome-club-choices"><a class="home-choice" href="#clubs/list"><span>Список клубов</span><span class="arrow" aria-hidden="true">↗</span></a><a class="home-choice" href="#clubs/create"><span>Добавить страницу клуба</span><span class="arrow" aria-hidden="true">+</span></a></div>
+      <div class="home-choices welcome-column-choices welcome-club-choices"><a class="home-choice" href="#clubs/list"><span>Список клубов</span><span class="arrow" aria-hidden="true">↗</span></a><a class="home-choice" href="#clubs/create"><span>Добавить страницу клуба</span><span class="arrow" aria-hidden="true">+</span></a></div>
+      </div>
     </div>
   </section>`;
   bindWelcomeCarousels();
@@ -1191,9 +1193,7 @@ function filteredEvents() {
   return events
     .filter(event =>
       filterGroups.every(group =>
-        !filters[group.key].length ||
-        (group.key === 'place' ? filters.place.some(value => locationMatches(event.place, value)) :
-          filters[group.key].includes(event[group.key]))
+        group.key === 'place' || !filters[group.key].length || filters[group.key].includes(event[group.key])
       ) &&
       (!filters.from || event.date >= filters.from) &&
       (!filters.to || event.date <= filters.to)
@@ -1290,7 +1290,7 @@ function updateList() {
 
                     <div class="meta">
                       <span>Организатор: ${escapeHtml(event.organizer)}</span>
-                      ${event.club_id ? clubCreatorMarkup(event.club_creator_names, event.club_creator_avatar_url || event.club_image_url) : ''}
+                      ${event.club_id ? clubCreatorMarkup(event.club_creator_names, event.club_creator_avatar_url || event.club_image_url, event.club_organizers) : ''}
                       <span>Участников: ${event.count}</span>
                     </div>
                   </div>
@@ -2411,7 +2411,7 @@ function mapEventPreviewMarkup(events) {
     const excerpt = description.length > 70 ? description.slice(0, 67).join('') + '...' : description.join('');
     const photo = event.club_image_url || event.image_url;
     const image = photo ? `<img src="${escapeHtml(photo)}" alt="" loading="lazy">` : '<span class="map-preview-placeholder" aria-hidden="true">✦</span>';
-    return `<article class="map-preview-card">${image}<div class="map-preview-copy"><h3>${escapeHtml(event.title)}</h3><div class="map-preview-tags">${[event.activity, event.type, event.duration].map(tag => `<span class="tag">${escapeHtml(tag)}</span>`).join('')}</div><p>${escapeHtml(excerpt)}</p>${event.club_id ? clubCreatorMarkup(event.club_creator_names, event.club_creator_avatar_url) : ''}<a href="#event/${event.id}">Открыть событие ↗</a></div></article>`;
+    return `<article class="map-preview-card">${image}<div class="map-preview-copy"><h3>${escapeHtml(event.title)}</h3><div class="map-preview-tags">${[event.activity, event.type, event.duration, event.place].filter(Boolean).map(tag => `<span class="tag">${escapeHtml(tag)}</span>`).join('')}</div><p>${escapeHtml(excerpt)}</p>${event.club_id ? clubCreatorMarkup(event.club_creator_names, event.club_creator_avatar_url, event.club_organizers) : ''}<a href="#event/${event.id}">Открыть событие ↗</a></div></article>`;
   }).join('');
 }
 

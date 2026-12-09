@@ -47,9 +47,10 @@ function clubImage(club, extraClass = '') {
     `<span class="club-avatar club-initial ${extraClass}" aria-hidden="true">${escapeHtml(Array.from(club.name)[0].toUpperCase())}</span>`;
 }
 
-function clubCreatorMarkup(names, photo = null) {
-  if (!names) return '';
-  return `<span class="club-creators">${photo ? `<img src="${escapeHtml(photo)}" alt="" loading="lazy">` : ''}<span>Создатели: ${escapeHtml(names)}</span></span>`;
+function clubCreatorMarkup(names, photo = null, organizers = null) {
+  const items = organizers?.length ? organizers : names ? [{name:names,avatar_url:photo}] : [];
+  if (!items.length) return '';
+  return `<div class="club-organizers-display"><span>Организаторы:</span>${items.map(item=>`<span class="club-creators">${item.avatar_url ? `<img src="${escapeHtml(item.avatar_url)}" alt="" loading="lazy">` : ''}<span>${escapeHtml(item.name)}</span></span>`).join('')}</div>`;
 }
 
 function clubTags(club) {
@@ -60,7 +61,7 @@ function clubTags(club) {
 const clubFilters = {activity:[], duration:[], place:[], frequency:[]};
 async function clubsListPage() {
   const hash = location.hash;
-  const groups = [...filterGroups.filter(group => ['activity','duration','place'].includes(group.key)),
+  const groups = [...filterGroups.filter(group => ['activity','duration'].includes(group.key)),
     {key:'frequency', label:'Регулярный сбор', options:[...Object.values(clubFrequencies),'Без регулярного сбора']}];
   content.innerHTML = `<a class="back" href="#clubs">← Клубы</a><h1>Список клубов</h1>
     <div class="catalog-layout">
@@ -91,7 +92,7 @@ async function clubsListPage() {
         (filtered.length ? filtered.map(club => `<a href="#club/${club.id}" class="club-list-card event-card event-card-${PROFILE_EVENT_COLORS.some(c=>c[0]===club.card_color)?club.card_color:'cream'} club-event-card">
           ${clubImage(club)}<div class="club-list-copy"><div class="event-card-title"><span class="event-card-emoji">${escapeHtml(resolveCardEmoji(club))}</span><h2>${escapeHtml(club.name)}</h2></div>
           <p>${escapeHtml(club.summary || club.description.slice(0,220))}</p>
-          <div class="chips">${clubTags(club)}</div>${clubCreatorMarkup(club.creator_names || club.representative, club.creator_avatar_url)}
+          <div class="chips">${clubTags(club)}</div>${clubCreatorMarkup(club.creator_names || club.representative, club.creator_avatar_url, club.organizers)}
           <p class="small muted">${escapeHtml(clubScheduleText(club.schedule))}</p></div></a>`).join('') : '<p class="muted">Подходящих клубов нет.</p>');
     }
     form.onchange = () => {const data = new FormData(form);for(const group of groups)clubFilters[group.key]=data.getAll(group.key);update();};
@@ -116,7 +117,7 @@ async function clubDetailPage(id) {
       <div class="club-detail-body">
         <div class="club-identity">${clubImage(club)}<div><h1>${escapeHtml(resolveCardEmoji(club))} ${escapeHtml(club.name)}</h1><p class="muted">Представитель: ${escapeHtml(club.representative)}</p></div></div>
         <p class="description">${escapeHtml(club.description)}</p>
-        ${clubCreatorMarkup(club.creator_names || club.representative, club.creator_avatar_url)}<div class="chips">${clubTags(club)}</div>
+        ${clubCreatorMarkup(club.creator_names || club.representative, club.creator_avatar_url, club.organizers)}<div class="chips">${clubTags(club)}</div>
         <section class="form-section"><h2>Регулярный сбор</h2><p>${escapeHtml(clubScheduleText(club.schedule))}</p>
           ${club.schedule.frequency ? `<p>${escapeHtml(club.schedule.place)} · ${escapeHtml(club.schedule.room)}</p>` : ''}
         </section>
@@ -160,7 +161,7 @@ async function loadAdminClubs(host) {
       ${rows.map(original => {
         const proposed = status === 'changes';
         const club = proposed ? {...original, ...original.pending_changes, ...original.pending_changes.presentation, schedule: JSON.parse(original.pending_changes.schedule)} : original;
-        return `<article class="account-event club-account-card"><div><h3>${escapeHtml(club.name)}</h3><p>Представитель: ${escapeHtml(club.representative)}</p>${clubCreatorMarkup(club.creator_names || club.representative, club.creator_avatar_url)}<div class="chips">${clubTags(club)}</div><p class="description">${escapeHtml(club.description)}</p><p>${escapeHtml(clubScheduleText(club.schedule))}</p>
+        return `<article class="account-event club-account-card"><div><h3>${escapeHtml(club.name)}</h3><p>Представитель: ${escapeHtml(club.representative)}</p>${clubCreatorMarkup(club.creator_names || club.representative, club.creator_avatar_url, club.organizers)}<div class="chips">${clubTags(club)}</div><p class="description">${escapeHtml(club.description)}</p><p>${escapeHtml(clubScheduleText(club.schedule))}</p>
       ${club.schedule.frequency ? `<p>${escapeHtml(club.schedule.place)} · ${escapeHtml(club.schedule.room)} · ${escapeHtml(club.schedule.contact)}</p>` : ''}
       ${club.moderation_comment ? `<p class="error">${escapeHtml(club.moderation_comment)}</p>` : ''}</div><div class="account-event-actions">
       <a class="secondary" href="#club/${club.id}">Открыть</a>
@@ -205,7 +206,7 @@ async function clubFormPage(id = null) {
       return;
     }
   }
-  if (club.pending_changes) club = {...club, ...club.pending_changes, ...club.pending_changes.presentation, schedule: JSON.parse(club.pending_changes.schedule)};
+  if (club.pending_changes) club = {...club, ...club.pending_changes, ...club.pending_changes.presentation, organizers:club.pending_changes.presentation?.organizers, schedule: JSON.parse(club.pending_changes.schedule)};
   const schedule = club.schedule || {};
   const scheduleGroups = filterGroups.filter(group => ['activity', 'duration'].includes(group.key));
   content.innerHTML = `<section class="event-form club-form">
@@ -235,12 +236,10 @@ async function clubFormPage(id = null) {
         ${scheduleGroups.map(group=>selectField(group.key,group.label,group.options)).join('')}
         ${placeSelectField(filterGroups.find(group => group.key === 'place'))}
       </div></section>
-      <section class="form-section"><h2>Создатели клуба</h2><label class="field">Имена создателей клуба<input name="creator_names" required maxlength="200" value="${escapeHtml(club.creator_names || currentUser.username || '')}" placeholder="Имена через запятую"></label>
-      <div class="field club-photo-field"><label for="club-creator_avatar">Аватарка создателей — необязательно</label>
-        <input type="file" id="club-creator_avatar" accept="image/jpeg,image/png,image/webp" data-club-photo="creator_avatar">
-        <img data-club-preview="creator_avatar" class="club-photo-preview image" alt="" hidden>
-        <button type="button" class="secondary" data-club-remove="creator_avatar">Убрать фото</button>
-      </div></section>
+      <section class="form-section"><h2>Организаторы клуба</h2>
+        <div id="club-organizer-rows"></div>
+        <button type="button" class="secondary" id="add-club-organizer">+ Добавить организатора</button>
+      </section>
       <p id="club-form-error" class="error" role="alert"></p><button type="submit" class="primary">Отправить на модерацию</button>
     </form></section>`;
   const form = content.querySelector('#club-form');
@@ -267,10 +266,7 @@ async function clubFormPage(id = null) {
     if (form.isConnected) form.querySelector('#club-rooms').innerHTML = rooms.map(room => `<option value="${escapeHtml(room.name)}"></option>`).join('');
   }).catch(() => {});
   const photos = {};
-  for (const key of ['banner', 'image', 'creator_avatar']) {
-    const input = form.querySelector('[data-club-photo="' + key + '"]');
-    const preview = form.querySelector('[data-club-preview="' + key + '"]');
-    const state = photos[key] = {url: club[key + '_url'] || null, busy: false, invalid: false, version: 0};
+  function bindClubPhoto(input, preview, remove, state, key) {
     function showPhoto() {
       preview.hidden = !state.url;
       if (state.url) preview.src = state.url;
@@ -294,18 +290,50 @@ async function clubFormPage(id = null) {
       } catch (failure) { if (state.version === version) {state.invalid = true; error.textContent = failure.message;} }
       finally { if (state.version === version) {state.busy = false; input.value = '';} }
     };
-    form.querySelector('[data-club-remove="' + key + '"]').onclick = () => {
+    remove.onclick = () => {
       state.version++; state.busy = false; state.invalid = false; state.url = null; input.value = ''; showPhoto();
     };
   }
+  for (const key of ['banner', 'image']) {
+    const state = photos[key] = {url: club[key + '_url'] || null, busy:false, invalid:false, version:0};
+    bindClubPhoto(form.querySelector(`[data-club-photo="${key}"]`),form.querySelector(`[data-club-preview="${key}"]`),form.querySelector(`[data-club-remove="${key}"]`),state,key);
+  }
+  const organizers = [];
+  const rows = form.querySelector('#club-organizer-rows');
+  const add = form.querySelector('#add-club-organizer');
+  function addOrganizer(initial = {}) {
+    if (organizers.length >= 50) return;
+    const row = document.createElement('div');
+    row.className = 'club-organizer-row';
+    row.innerHTML = `<label class="field">Имя организатора<input data-organizer-name required maxlength="100" value="${escapeHtml(initial.name || '')}"></label>
+      <div class="field"><label>Аватарка<input type="file" data-organizer-photo accept="image/jpeg,image/png,image/webp"></label>
+      <img data-organizer-preview class="club-photo-preview image" alt="" hidden><button type="button" class="plain" data-remove-photo>Убрать фото</button></div>
+      <button type="button" class="secondary" data-remove-organizer aria-label="Удалить организатора">×</button>`;
+    const state = {url:initial.avatar_url || null,busy:false,invalid:false,version:0,row};
+    organizers.push(state);
+    rows.append(row);
+    bindClubPhoto(row.querySelector('[data-organizer-photo]'),row.querySelector('[data-organizer-preview]'),row.querySelector('[data-remove-photo]'),state,'organizer');
+    row.querySelector('[data-remove-organizer]').onclick = () => {
+      if (organizers.length === 1) return;
+      state.version++;organizers.splice(organizers.indexOf(state),1);row.remove();updateRows();
+    };
+    updateRows();
+  }
+  function updateRows() {
+    organizers.forEach(item=>item.row.querySelector('[data-remove-organizer]').disabled=organizers.length===1);
+    add.disabled=organizers.length>=50;
+  }
+  const initialOrganizers = club.organizers?.length ? club.organizers : (club.creator_names || currentUser.username || '').split(',').map((name,i)=>({name:name.trim(),avatar_url:i===0?club.creator_avatar_url:null}));
+  initialOrganizers.forEach(addOrganizer);
+  add.onclick = () => addOrganizer();
   form.onsubmit = async event => {
     event.preventDefault();
     const button = form.querySelector('[type="submit"]');
     if (button.disabled) return;
-    if (Object.values(photos).some(photo => photo.busy || photo.invalid)) { error.textContent = 'Дождитесь загрузки или исправьте фото.';return; }
+    if ([...Object.values(photos),...organizers].some(photo => photo.busy || photo.invalid)) { error.textContent = 'Дождитесь загрузки или исправьте фото.';return; }
     const data = Object.fromEntries(new FormData(form));
     if (data.weekday !== undefined) data.weekday = Number(data.weekday);
-    data.image_url = photos.image.url; data.banner_url = photos.banner.url; data.creator_avatar_url = photos.creator_avatar.url;
+    data.image_url = photos.image.url; data.banner_url = photos.banner.url; data.organizers = organizers.map(item=>({name:item.row.querySelector("[data-organizer-name]").value.trim(),avatar_url:item.url}));
     button.disabled = true;
     try {
       const saved = await clubRequest(id ? '/api/clubs/' + id : '/api/clubs', clubJSON(id ? 'PUT' : 'POST', data));
