@@ -17,6 +17,9 @@ the application and models have been initialized:
 - `profile.py` — profile updates and personal events
 - `admin.py` — administration, moderation, statistics and users
 - `media.py` — media delivery, image uploads and scheduled maintenance endpoint
+- `clubs.py` — public club pages, representative applications and moderation
+
+`club_service.py` handles recurring club meetings. The new `club` and `club_event` tables connect clubs to existing events; the existing event table is unchanged.
 
 Run locally using the same command as before:
 

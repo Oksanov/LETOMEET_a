@@ -53,9 +53,10 @@ if os.environ.get("VERCEL") and not os.environ.get("SECRET_KEY"):
     raise RuntimeError("SECRET_KEY must be configured on Vercel")
 db.init_app(app)
 
+from club_service import CLUB_TYPES, REGULAR_TYPE, SPECIAL_TYPE, next_meeting
 from models import (
     User, Profile, ProfileAppearance, AuthCode, Event, EventChange,
-    Registration, SecurityCounter, EventImage, Comment,
+    Registration, SecurityCounter, EventImage, Comment, Club, ClubEvent, ClubPresentation,
 )
 
 app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax", SESSION_COOKIE_SECURE=os.environ.get("APP_ENV") == "production")
@@ -310,7 +311,7 @@ FILTER_GROUPS = [
     {
         "key": "type",
         "label": "Тип события",
-        "options": ["Просто сбор", "Турнир", "Клуб"],
+        "options": ["Просто сбор", "Турнир", "Клуб", REGULAR_TYPE, SPECIAL_TYPE],
     },
     {
         "key": "duration",
@@ -393,8 +394,15 @@ def maintain_events(today=None):
         if event.regular and event.status in {"approved", "pending", "revision"}:
             try:
                 previous = datetime.strptime(event.date, "%Y-%m-%d").date()
-                weeks = ((today - previous).days + 6) // 7
-                event.date = (previous + timedelta(weeks=weeks)).isoformat()
+                link = db.session.get(ClubEvent, event.id)
+                if link and link.kind == "regular":
+                    club = db.session.get(Club, link.club_id)
+                    schedule = json.loads(club.schedule)
+                    anchor = datetime.strptime(schedule["anchor"], "%Y-%m-%d").date()
+                    event.date = next_meeting(anchor, schedule["frequency"], today).isoformat()
+                else:
+                    weeks = ((today - previous).days + 6) // 7
+                    event.date = (previous + timedelta(weeks=weeks)).isoformat()
             except ValueError:
                 event.status = "past"
         else:
@@ -410,6 +418,7 @@ def maintain_events(today=None):
         EventChange.query.filter(EventChange.event_id.in_(old_ids)).delete(synchronize_session=False)
         Comment.query.filter(Comment.event_id.in_(old_ids)).delete(synchronize_session=False)
         Registration.query.filter(Registration.event_id.in_(old_ids)).delete(synchronize_session=False)
+        ClubEvent.query.filter(ClubEvent.event_id.in_(old_ids)).delete(synchronize_session=False)
         Event.query.filter(Event.id.in_(old_ids)).delete(synchronize_session=False)
     db.session.commit()
     return {"archived": archived_count, "deleted": len(old_ids)}
@@ -551,7 +560,7 @@ def event_form(data, user_id, existing=None):
         return None, (jsonify(error="Некорректное значение повторения"), 400)
     values["regular"] = regular
     values["card_color"] = values["card_color"] or "cream"
-    if values["card_color"] not in {"cream", "blue", "green", "lavender", "peach", "pink", "dark"}:
+    if values["card_color"] not in {"cream", "blue", "green", "lavender", "peach", "pink", "burgundy", "dark"}:
         return None, (jsonify(error="Выберите цвет карточки из списка"), 400)
     raw_contact = values["contact"]
     if raw_contact.startswith("@"):
@@ -588,6 +597,10 @@ def event_form(data, user_id, existing=None):
 
 # Register HTTP endpoints after the application, models, and shared helpers exist.
 # Keeping main.py as the application entry point preserves existing deployment commands.
+if __name__ == "__main__":
+    import sys
+    sys.modules["main"] = sys.modules[__name__]
+
 import routes.pages
 import routes.events
 import routes.registrations
@@ -595,6 +608,7 @@ import routes.auth
 import routes.profile
 import routes.admin
 import routes.media
+import routes.clubs
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0",port=5000,debug=False)

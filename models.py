@@ -142,6 +142,16 @@ class Event(db.Model):
             "tagline": self.tagline
         }
 
+        link = db.session.get(ClubEvent, self.id)
+        if link:
+            club = db.session.get(Club, link.club_id)
+            if club:
+                presentation = club.presentation()
+                result.update(club_id=club.id, club_name=club.name, club_kind=link.kind,
+                              club_creator_names=presentation["creator_names"],
+                              club_creator_avatar_url=presentation["creator_avatar_url"], club_image_url=club.image_url,
+                              club_frequency=json.loads(club.schedule).get("frequency") if link.kind == "regular" else None)
+
         if include_changes:
             change = db.session.get(EventChange, self.id)
             result["pending_changes"] = json.loads(change.payload) if change else None
@@ -194,3 +204,60 @@ class Comment(db.Model):
     user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False)
     body = db.Column(db.String(2000), nullable=False)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+
+class Club(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    owner_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    name = db.Column(db.String(150), nullable=False)
+    description = db.Column(db.Text, nullable=False)
+    image_url = db.Column(db.String(500))
+    banner_url = db.Column(db.String(500))
+    schedule = db.Column(db.Text, nullable=False, default="{}")
+    status = db.Column(db.String(20), nullable=False, default="pending")
+    moderation_comment = db.Column(db.Text)
+    version = db.Column(db.String(32), nullable=False, default=lambda: uuid.uuid4().hex)
+    change_payload = db.Column(db.Text)
+    change_state = db.Column(db.String(20))
+    change_comment = db.Column(db.Text)
+
+    def presentation(self):
+        stored = db.session.get(ClubPresentation, self.id)
+        schedule = json.loads(self.schedule)
+        owner = db.session.get(User, self.owner_id)
+        defaults = {"creator_names": owner.username if owner else "", "creator_avatar_url": None, "card_color": "cream", "card_emoji": "",
+                    "activity": schedule.get("activity", ""), "duration": schedule.get("duration", ""),
+                    "place": schedule.get("place", ""), "summary": self.description[:300]}
+        if stored:
+            defaults.update(json.loads(stored.payload))
+        return defaults
+
+    def to_dict(self, private=False):
+        owner = db.session.get(User, self.owner_id)
+        result = {
+            "id": self.id, "owner_id": self.owner_id,
+            "representative": owner.username if owner else "",
+            "name": self.name, "description": self.description,
+            "image_url": self.image_url, "banner_url": self.banner_url,
+            "schedule": json.loads(self.schedule), "status": self.status,
+        }
+        result.update(self.presentation())
+        if not private:
+            result["schedule"].pop("contact", None)
+        else:
+            result.update(version=self.version, moderation_comment=self.moderation_comment,
+                          pending_changes=json.loads(self.change_payload) if self.change_payload else None,
+                          change_status=self.change_state, change_comment=self.change_comment)
+        return result
+
+
+class ClubEvent(db.Model):
+    """Association keeps existing event table and its data intact."""
+    event_id = db.Column(db.Integer, db.ForeignKey("event.id"), primary_key=True)
+    club_id = db.Column(db.Integer, db.ForeignKey("club.id"), nullable=False, index=True)
+    kind = db.Column(db.String(20), nullable=False)
+
+
+class ClubPresentation(db.Model):
+    """Additional club card and tag settings, kept separate for existing databases."""
+    club_id = db.Column(db.Integer, db.ForeignKey("club.id"), primary_key=True)
+    payload = db.Column(db.Text, nullable=False)
