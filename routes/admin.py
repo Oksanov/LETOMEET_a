@@ -55,8 +55,12 @@ def approve_event(event_id):
     if error:
         return error
 
+    link = db.session.get(ClubEvent, event_id)
+    if link:
+        club = Club.query.filter_by(id=link.club_id).with_for_update().first()
+        if link.kind == "regular" or club.status != "approved":
+            return jsonify(error="Сначала одобрите клуб в разделе клубов"), 409
     event = Event.query.filter_by(id=event_id).with_for_update().first_or_404()
-
     change = db.session.get(EventChange, event.id)
     if event.status == "approved" and change and change.state == "pending":
         if (request.get_json(silent=True) or {}).get("change_id") != change.version:
@@ -104,6 +108,9 @@ def reject_event(event_id):
     if error:
         return error
     event = db.get_or_404(Event, event_id)
+    link = db.session.get(ClubEvent, event.id)
+    if link and link.kind == "regular":
+        return jsonify(error="Регулярная встреча модерируется вместе с клубом"), 409
     if event.status not in {"pending", "approved"}:
         return jsonify(error="Статус события уже изменился. Обновите страницу."), 409
     data = request.get_json(silent=True) or {}

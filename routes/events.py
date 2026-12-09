@@ -63,12 +63,26 @@ def api_create_event():
     user = current_user()
     if not user:
         return jsonify(error="Необходимо войти в аккаунт"), 401
-    values, error = event_form(request.get_json(silent=True) or {}, user.id)
+    data = request.get_json(silent=True) or {}
+    club = None
+    if data.get("club_id") is not None:
+        club_id = data.get("club_id")
+        if type(club_id) is not int:
+            return jsonify(error="Некорректный клуб"), 400
+        club = Club.query.filter_by(id=club_id, owner_id=user.id, status="approved").with_for_update().first()
+        if not club:
+            return jsonify(error="Создавать встречи может представитель опубликованного клуба"), 403
+        data = {**data, "type": SPECIAL_TYPE, "regular": False, "organizer": club.name[:100]}
+    elif data.get("type") in (REGULAR_TYPE, SPECIAL_TYPE):
+        return jsonify(error="Создайте встречу через личный кабинет клуба"), 400
+    values, error = event_form(data, user.id)
     if error:
         return error
     event = Event(**values, creator_id=user.id, status="pending", count=1)
     db.session.add(event)
     db.session.flush()
+    if club:
+        db.session.add(ClubEvent(event_id=event.id, club_id=club.id, kind="special"))
     db.session.add(Registration(user_id=user.id, event_id=event.id))
     db.session.commit()
     return jsonify(event.to_dict()), 201
@@ -83,7 +97,16 @@ def api_edit_event(event_id):
         return jsonify(error="Вы можете редактировать только свои мероприятия"), 403
     if event.status in {"rejected", "past"}:
         return jsonify(error="Это событие нельзя редактировать. Создайте новое событие."), 409
-    values, error = event_form(request.get_json(silent=True) or {}, user.id, event)
+    data = request.get_json(silent=True) or {}
+    link = db.session.get(ClubEvent, event.id)
+    if link and link.kind == "regular":
+        return jsonify(error="Расписание регулярной встречи редактируется через страницу клуба"), 409
+    if link:
+        club = db.session.get(Club, link.club_id)
+        data = {**data, "type": SPECIAL_TYPE, "regular": False, "organizer": club.name[:100]}
+    elif data.get("type") in (REGULAR_TYPE, SPECIAL_TYPE):
+        return jsonify(error="Создайте встречу через личный кабинет клуба"), 400
+    values, error = event_form(data, user.id, event)
     if error:
         return error
     if event.status == "approved":
@@ -114,6 +137,11 @@ def delete_event(event_id):
     event = db.get_or_404(Event, event_id)
     if event.creator_id != user.id and user.role != "admin":
         return jsonify(error="Вы можете удалять только свои мероприятия"), 403
+    link = db.session.get(ClubEvent, event.id)
+    if link and link.kind == "regular":
+        return jsonify(error="Регулярная встреча управляется через клуб"), 409
+    if link:
+        db.session.delete(link)
     EventChange.query.filter_by(event_id=event_id).delete(synchronize_session=False)
     Comment.query.filter_by(event_id=event_id).delete(synchronize_session=False)
     Registration.query.filter_by(event_id=event_id).delete(synchronize_session=False)
