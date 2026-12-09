@@ -67,22 +67,22 @@ function locationMatches(value, selected) {
   return value === selected || String(value || '').startsWith(selected + ' · ');
 }
 
-function filterFields() {
-  const checkbox = (group, value, label = value) => `<label class="chip"><input type="checkbox" name="${escapeHtml(group.key)}" value="${escapeHtml(value)}" ${(filters[group.key] || []).includes(value) ? 'checked' : ''}>${escapeHtml(label)}</label>`;
+function filterFields(groups = filterGroups, selected = filters, includeDates = true) {
+  const checkbox = (group, value, label = value) => `<label class="chip"><input type="checkbox" name="${escapeHtml(group.key)}" value="${escapeHtml(value)}" ${(selected[group.key] || []).includes(value) ? 'checked' : ''}>${escapeHtml(label)}</label>`;
   const branch = (group, node) => {
     if (!node.children?.length) return checkbox(group, node.value, node.label);
     const body = node.children.map(child => branch(group, child)).join('');
     // Boarding houses and outdoor locations use the same expandable controls.
     if (node.value === 'Улица' || node.value === 'Дом пансиона' || node.value.startsWith('Дом пансиона · ')) {
-      return `<details class="filter-branch" ${locationNodeValues(node.children).some(value => (filters[group.key] || []).includes(value)) ? 'open' : ''}><summary>${escapeHtml(node.label)}</summary><div class="filter-branch-body">${body}</div></details>`;
+      return `<details class="filter-branch" ${locationNodeValues(node.children).some(value => (selected[group.key] || []).includes(value)) ? 'open' : ''}><summary>${escapeHtml(node.label)}</summary><div class="filter-branch-body">${body}</div></details>`;
     }
     return `<div class="filter-location-section"><h3>${escapeHtml(node.label)}</h3><div class="chips">${body}</div></div>`;
   };
-  return filterGroups.map(group => {
+  return groups.map(group => {
     const nested = new Set(locationNodeValues(group.children || []));
     const options = group.options.filter(option => !nested.has(option));
     return `<fieldset class="filter-group"><legend>${escapeHtml(group.label)}</legend><div class="chips">${options.map(option => checkbox(group, option)).join('')}</div>${(group.children || []).map(node => branch(group, node)).join('')}</fieldset>`;
-  }).join('') + `<fieldset class="filter-group"><legend>Когда</legend><div class="form-grid"><label class="field">С даты<input type="date" name="from" value="${filters.from}"></label><label class="field">По дату<input type="date" name="to" value="${filters.to}"></label></div><p id="date-error" class="error small" hidden>Дата окончания должна быть не раньше начала.</p></fieldset>`;
+  }).join('') + (includeDates ? `<fieldset class="filter-group"><legend>Когда</legend><div class="form-grid"><label class="field">С даты<input type="date" name="from" value="${selected.from}"></label><label class="field">По дату<input type="date" name="to" value="${selected.to}"></label></div><p id="date-error" class="error small" hidden>Дата окончания должна быть не раньше начала.</p></fieldset>` : '');
 }
 
 function locationNodeValues(nodes) {
@@ -596,9 +596,12 @@ async function adminPage() {
           <div id="admin-events">
             Загрузка...
           </div>
+      </section>
+      <section class="form-section club-admin-section"><h2>Клубы</h2><div id="admin-clubs">Загрузка…</div></section>
     </section>
   `;
 
+  loadAdminClubs(content.querySelector("#admin-clubs"));
   try {
     const [statsResponse, usersResponse] =
       await Promise.all([
@@ -627,6 +630,7 @@ async function adminPage() {
       const sort = sortSelect.value;
 
       const filtered = data.events.filter(event => {
+        if (event.club_kind === "regular") return false;
         const searchable = [
           event.id, event.title, event.summary, event.organizer,
           event.place, event.room, event.activity, event.type,
@@ -831,6 +835,7 @@ async function accountPage() {
       <h1>Личный кабинет</h1>
 
       ${profileMarkup()}
+      <section class="form-section club-account-section"><h2>Мои клубы</h2><div id="my-clubs">Загрузка…</div></section>
       <section class="form-section">
         <h2>Созданные мероприятия</h2>
 
@@ -852,6 +857,7 @@ async function accountPage() {
 
   try {
     bindProfile();
+    loadMyClubs(content.querySelector("#my-clubs"));
     const [myEvents, registrations] = await Promise.all([
       getMyEvents(),
       getMyRegistrations()
@@ -930,8 +936,8 @@ async function accountPage() {
             >
               Открыть
             </a>
-            ${!['rejected','past'].includes(event.status) ? `<a class="secondary" href="#edit/${event.id}">Редактировать</a>` : ''}
-            <button class="secondary" type="button" onclick="deleteOwnedEvent(${event.id})">Удалить</button>
+            ${event.club_kind === 'regular' ? `<a class="secondary" href="#club/${event.club_id}">Страница клуба</a>` : `${!['rejected','past'].includes(event.status) ? `<a class="secondary" href="#edit/${event.id}">Редактировать</a>` : ''}
+            <button class="secondary" type="button" onclick="deleteOwnedEvent(${event.id})">Удалить</button>`}
           </div>
 
         </article>
@@ -1083,30 +1089,77 @@ function homePage() {
   content.innerHTML = `<section class="home home-start" aria-label="LETOMEET"><div class="home-choices"><a class="home-choice" href="#map"><span>Карта событий</span><span class="arrow" aria-hidden="true">↗</span></a><a class="home-choice" href="#create"><span>Добавить своё событие</span><span class="arrow" aria-hidden="true">+</span></a></div></section>`;
 }
 
-function welcomePage() {
+function welcomeCarousel(kind, title, subtitle, count, slides, empty) {
+  return `<section class="trending welcome-carousel ${kind === 'clubs' ? 'welcome-club-carousel' : ''}" aria-label="${title}" aria-roledescription="карусель">
+    <div class="trending-heading"><div><h2>${title}</h2><p class="small muted">${subtitle}</p></div>
+      ${count > 1 ? `<div class="slider-controls"><button type="button" data-slide-prev aria-label="Предыдущая карточка">←</button><output data-slide-position aria-live="polite">1 / ${count}</output><button type="button" data-slide-next aria-label="Следующая карточка">→</button></div>` : ''}
+    </div>
+    ${count ? `<div class="trending-track" tabindex="0" aria-label="Листайте свайпом или стрелками">${slides}</div>` : `<div class="trend-empty">${empty}</div>`}
+  </section>`;
+}
+
+function bindWelcomeCarousels() {
+  content.querySelectorAll('.welcome-carousel').forEach(section => {
+    const track = section.querySelector('.trending-track');
+    const prev = section.querySelector('[data-slide-prev]');
+    if (!track || !prev) return;
+    const next = section.querySelector('[data-slide-next]');
+    const position = section.querySelector('[data-slide-position]');
+    const slides = Array.from(track.children);
+    let index = 0;
+    const offset = slide => slide.offsetLeft - slides[0].offsetLeft;
+    const update = () => {
+      index = slides.reduce((nearest, slide, i) => Math.abs(offset(slide)-track.scrollLeft) < Math.abs(offset(slides[nearest])-track.scrollLeft) ? i : nearest, 0);
+      prev.disabled = index === 0;
+      next.disabled = index === slides.length - 1;
+      position.textContent = `${index+1} / ${slides.length}`;
+    };
+    const move = delta => track.scrollTo({left:offset(slides[Math.max(0,Math.min(slides.length-1,index+delta))]), behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+    prev.onclick = () => move(-1);
+    next.onclick = () => move(1);
+    track.onkeydown = event => {
+      if (event.target === track && ['ArrowLeft','ArrowRight'].includes(event.key)) {
+        event.preventDefault(); move(event.key === 'ArrowRight' ? 1 : -1);
+      }
+    };
+    track.onscroll = update;
+    update();
+  });
+}
+
+async function welcomePage() {
+  const hash = location.hash;
   const now = new Date();
   const today = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
   const featured = trendingEvents(events,today);
-  content.innerHTML = `<section class="home" aria-label="Главная">
+  const eventSlides = featured.map((e,i)=>`<article class="trend-slide" aria-label="${i+1} из ${featured.length}">
+        <div class="trend-copy"><span class="trend-badge">${Number(e.count)>0 ? `${Number(e.count)} участников` : 'Будь первым участником'}</span><h3>${escapeHtml(e.title)}</h3><p>${escapeHtml(e.summary)}</p><p class="small">${e.regular?escapeHtml(eventRecurrence(e))+' · ':''}${dateLabel(e.date)} · ${escapeHtml(e.time)}<br>${escapeHtml(e.place)} · ${escapeHtml(e.room)}</p><a class="primary" href="#event/${e.id}">Подробнее о событии ↗</a></div>
+        <div class="trend-art">${e.image_url?`<img src="${escapeHtml(e.image_url)}" alt="" ${i?'loading="lazy"':''} decoding="async">`:`<span aria-hidden="true">${escapeHtml(e.card_emoji||'✦')}</span><span class="trend-art-label">LETOMEET / ${String(i+1).padStart(2,'0')}</span>`}</div></article>`).join('');
+  content.innerHTML = `<section class="home welcome-home" aria-label="Главная">
     <div class="home-intro"><div><h1>Найдите друг друга</h1></div><a class="secondary" href="#map">На карту ↗</a></div>
-    <section class="trending" aria-label="Популярные события" aria-roledescription="карусель">
-      <div class="trending-heading"><div><h2>В центре внимания</h2><p class="small muted">Предстоящие события - по числу записавшихся</p></div>
-      ${featured.length>1 ? '<div class="slider-controls"><button id="slide-prev" aria-label="Предыдущее событие">←</button><output id="slide-position" aria-live="polite">1 / '+featured.length+'</output><button id="slide-next" aria-label="Следующее событие">→</button></div>' : ''}</div>
-      ${featured.length ? `<div class="trending-track" tabindex="0" aria-label="Листайте события свайпом или стрелками">${featured.map((e,i)=>`<article class="trend-slide" aria-label="${i+1} из ${featured.length}">
-        <div class="trend-copy"><span class="trend-badge">${Number(e.count)>0 ? `${Number(e.count)} участников` : 'Будь первым участником'}</span><h3>${escapeHtml(e.title)}</h3><p>${escapeHtml(e.summary)}</p><p class="small">${e.regular?'Каждую неделю · ':''}${dateLabel(e.date)} · ${escapeHtml(e.time)}<br>${escapeHtml(e.place)} · ${escapeHtml(e.room)}</p><a class="primary" href="#event/${e.id}">Подробнее о событии ↗</a></div>
-        <div class="trend-art">${e.image_url?`<img src="${escapeHtml(e.image_url)}" alt="" ${i?'loading="lazy"':''} decoding="async">`:`<span aria-hidden="true">${escapeHtml(e.card_emoji||'✦')}</span><span class="trend-art-label">LETOMEET / ${String(i+1).padStart(2,'0')}</span>`}</div></article>`).join('')}</div>` : '<div class="trend-empty"><p>Пока нет предстоящих опубликованных событий.</p><a class="primary" href="#create">Добавить событие :D</a></div>'}
-    </section>
-    <div class="home-choices"><a class="home-choice" href="#catalog"><span>Каталог событий</span><span class="arrow" aria-hidden="true">↗</span></a><a class="home-choice" href="#create"><span>Добавить своё событие</span><span class="arrow" aria-hidden="true">+</span></a></div>
+    <div class="welcome-carousels">
+      ${welcomeCarousel('events','В центре внимания','Предстоящие события — по числу записавшихся',featured.length,eventSlides,'<p>Пока нет предстоящих опубликованных событий.</p><a class="primary" href="#create">Добавить событие :D</a>')}
+      <div id="welcome-clubs"><p class="muted">Загрузка клубов…</p></div>
+    </div>
+    <div class="welcome-choices">
+      <div class="home-choices"><a class="home-choice" href="#catalog"><span>Каталог событий</span><span class="arrow" aria-hidden="true">↗</span></a><a class="home-choice" href="#create"><span>Добавить своё событие</span><span class="arrow" aria-hidden="true">+</span></a></div>
+      <div class="home-choices welcome-club-choices"><a class="home-choice" href="#clubs/list"><span>Список клубов</span><span class="arrow" aria-hidden="true">↗</span></a><a class="home-choice" href="#clubs/create"><span>Добавить страницу клуба</span><span class="arrow" aria-hidden="true">+</span></a></div>
+    </div>
   </section>`;
-  const track=content.querySelector('.trending-track');
-  if (!track || featured.length<2) return;
-  let index=0;
-  const prev=content.querySelector('#slide-prev'), next=content.querySelector('#slide-next'), position=content.querySelector('#slide-position');
-  const update=()=>{index=Math.round(track.scrollLeft/(track.clientWidth+16)); prev.disabled=index===0;next.disabled=index===featured.length-1;position.textContent=`${index+1} / ${featured.length}`;};
-  const move=delta=>track.scrollTo({left:Math.max(0,Math.min(featured.length-1,index+delta))*(track.clientWidth+16),behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
-  prev.onclick=()=>move(-1);next.onclick=()=>move(1);
-  track.onkeydown=e=>{if(e.target!==track)return;if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();move(e.key==='ArrowRight'?1:-1);}};
-  track.onscroll=update;update();
+  bindWelcomeCarousels();
+  const host = content.querySelector('#welcome-clubs');
+  try {
+    const clubs = await clubRequest('/api/clubs');
+    if (location.hash !== hash || !host.isConnected) return;
+    const slides = clubs.map((club,i) => `<article class="trend-slide club-trend-slide" aria-label="${i+1} из ${clubs.length}">
+      <div class="trend-copy"><h3>${escapeHtml(club.name)}</h3><p>${escapeHtml(club.summary || club.description.slice(0,220))}</p><p class="small">${escapeHtml(clubScheduleText(club.schedule))}</p><a class="primary" href="#club/${club.id}">Подробнее о клубе ↗</a></div>
+      <div class="trend-art">${club.image_url ? `<img src="${escapeHtml(club.image_url)}" alt="" loading="lazy">` : `<span aria-hidden="true">${escapeHtml(resolveCardEmoji(club))}</span>`}</div>
+    </article>`).join('');
+    host.innerHTML = welcomeCarousel('clubs','Клубы','Школьные сообщества',clubs.length,slides,'<p>Пока нет опубликованных клубов.</p><a class="primary" href="#clubs/create">Добавить страницу клуба</a>');
+    bindWelcomeCarousels();
+  } catch (error) {
+    if (host.isConnected) host.innerHTML = welcomeCarousel('clubs','Клубы','Школьные сообщества',0,'','<p>Не удалось загрузить клубы.</p><a href="#clubs/list">Список клубов ↗</a>');
+  }
 }
 
 function filtersPage() {
@@ -1149,6 +1202,30 @@ function filteredEvents() {
 }
 
 
+function resolveCardEmoji(event) {
+  let emoji = event.card_emoji;
+
+  if (!emoji) {
+    const category = [
+      event.activity,
+      event.type
+    ].join(' ').toLowerCase();
+
+    if (category.includes('спорт')) emoji = '🏀';
+    else if (category.includes('кино') || category.includes('фильм') || category.includes('просмотр')) emoji = '🎬';
+    else if (category.includes('игр')) emoji = '🎮';
+    else if (category.includes('музык')) emoji = '🎵';
+    else if (category.includes('it') || category.includes('программ')) emoji = '💻';
+    else if (category.includes('искусств')) emoji = '🎨';
+    else if (category.includes('литератур')) emoji = '📚';
+    else if (category.includes('наук') || category.includes('учеб') || category.includes('олимп')) emoji = '🧠';
+    else emoji = '✨';
+  }
+
+  return emoji;
+}
+
+
 function updateList() {
   const list = filteredEvents();
   const results = document.querySelector('#results');
@@ -1163,36 +1240,19 @@ function updateList() {
         ? list.map(event => {
             const allowedColors = [
               'cream', 'blue', 'green',
-              'lavender', 'peach', 'pink', 'dark'
+              'lavender', 'peach', 'pink', 'burgundy', 'dark'
             ];
 
             const color = allowedColors.includes(event.card_color)
               ? event.card_color
               : 'cream';
 
-            let emoji = event.card_emoji;
-
-            if (!emoji) {
-              const category = [
-                event.activity,
-                event.type
-              ].join(' ').toLowerCase();
-
-              if (category.includes('спорт')) emoji = '🏀';
-              else if (category.includes('кино') || category.includes('фильм') || category.includes('просмотр')) emoji = '🎬';
-              else if (category.includes('игр')) emoji = '🎮';
-              else if (category.includes('музык')) emoji = '🎵';
-              else if (category.includes('it') || category.includes('программ')) emoji = '💻';
-              else if (category.includes('искусств')) emoji = '🎨';
-              else if (category.includes('литератур')) emoji = '📚';
-              else if (category.includes('наук') || category.includes('учеб') || category.includes('олимп')) emoji = '🧠';
-              else emoji = '✨';
-            }
+            const emoji = resolveCardEmoji(event);
 
             return `
               <a
                 href="#event/${event.id}"
-                class="event-row event-card event-card-${color}"
+                class="event-row event-card event-card-${color}${event.club_id ? ' club-event-card' : ''}"
               >
                 <div class="event-row-content">
                   ${
@@ -1222,7 +1282,7 @@ function updateList() {
                     <div class="meta">
                       <span>${dateLabel(event.date)} · ${event.time}–${event.end}</span>
                       <span>${escapeHtml(event.room)}</span>
-                      ${event.regular ? '<span>Еженедельно</span>' : ''}
+                      ${event.regular ? `<span>${escapeHtml(eventRecurrence(event))}</span>` : ''}
                     </div>
 
                     <div class="chips">${tags(event)}</div>
@@ -1230,6 +1290,7 @@ function updateList() {
 
                     <div class="meta">
                       <span>Организатор: ${escapeHtml(event.organizer)}</span>
+                      ${event.club_id ? clubCreatorMarkup(event.club_creator_names, event.club_creator_avatar_url || event.club_image_url) : ''}
                       <span>Участников: ${event.count}</span>
                     </div>
                   </div>
@@ -1374,6 +1435,7 @@ async function eventPage(event, preview = false) {
   }
 
   const published = event.status === "approved";
+  document.body.classList.toggle("club-page", Boolean(event.club_id));
   content.innerHTML = `
     <a class="back" href="${preview ? '#create' : '#' + eventsView}">
       ← ${preview ? 'Вернуться к форме' : (eventsView === 'map' ? 'К карте событий' : 'К списку событий')}
@@ -1385,7 +1447,7 @@ async function eventPage(event, preview = false) {
       <p>${event.status === 'past' ? 'Событие завершилось и перенесено в архив.' : event.status === 'rejected' ? 'Заявка полностью отклонена. При необходимости создайте новое событие.' : 'Пока событие не опубликовано, оно не отображается в каталоге и на карте. После исправления отправьте его на модерацию.'}</p>
       ${event.moderation_comment ? `<p>Комментарий администратора: ${escapeHtml(event.moderation_comment)}</p>` : ''}
       <a href="#account">Мои события</a>
-      ${event.status === 'revision' && currentUser && event.creator_id === currentUser.id
+      ${event.status === 'revision' && !event.club_kind?.includes('regular') && currentUser && event.creator_id === currentUser.id
         ? ` · <a href="#edit/${event.id}">Исправить мероприятие</a>`
         : ''}
       ${currentUser?.role === 'admin' ? ' · <a href="#admin">Открыть модерацию</a>' : ''}
@@ -1393,18 +1455,19 @@ async function eventPage(event, preview = false) {
     </section>` : ''}
 
 
-    ${!preview && currentUser?.id === event.creator_id ? `<p class="notice owner-event-notice">${['pending','approved','revision'].includes(event.status) ? 'Это ваше мероприятие, в <a href="#account">личном кабинете</a> его можно редактировать. Участвуете вы в нём автоматически.' : 'Это ваше мероприятие.'}</p>` : ''}
+    ${!preview && currentUser?.id === event.creator_id ? `<p class="notice owner-event-notice">${event.club_kind === 'regular' ? `Это встреча вашего клуба. Расписание можно изменить на <a href="#club/${event.club_id}">странице клуба</a>.` : ['pending','approved','revision'].includes(event.status) ? 'Это ваше мероприятие, в <a href="#account">личном кабинете</a> его можно редактировать. Участвуете вы в нём автоматически.' : 'Это ваше мероприятие.'}</p>` : ''}
     ${!preview && event.change_status ? `<section class="notice" role="status"><strong>${event.change_status === 'pending' ? 'Изменения ожидают одобрения. Ниже показана опубликованная версия.' : 'Изменения рассмотрены. Опубликованная версия остаётся на сайте.'}</strong>${event.change_comment ? `<p>Комментарий администратора: ${escapeHtml(event.change_comment)}</p>` : ''}</section>` : ''}
-    <article class="detail">
+    <article class="detail${event.club_id ? ' club-event-detail' : ''}">
       <div class="detail-grid">
         <div class="event-detail-main">
       <div class="event-title-row"><h1>${escapeHtml(event.title)}</h1></div>
-      ${!preview && !['rejected','past'].includes(event.status) && currentUser?.id === event.creator_id ? `<div class="owner-event-actions">${!['rejected','past'].includes(event.status) ? `<a class="secondary" href="#edit/${event.id}">Редактировать</a>` : ''}<button class="secondary" type="button" onclick="deleteOwnedEvent(${event.id})">Удалить событие</button></div>` : ''}
+      ${event.club_id ? `<p class="club-event-label"><a href="#club/${event.club_id}">${escapeHtml(event.club_name)}</a> · ${escapeHtml(event.type)}</p>` : ''}
+      ${!preview && event.club_kind !== 'regular' && !['rejected','past'].includes(event.status) && currentUser?.id === event.creator_id ? `<div class="owner-event-actions">${!['rejected','past'].includes(event.status) ? `<a class="secondary" href="#edit/${event.id}">Редактировать</a>` : ''}<button class="secondary" type="button" onclick="deleteOwnedEvent(${event.id})">Удалить событие</button></div>` : ''}
 
       <div class="meta">
         <span>${dateLabel(event.date)} · ${event.time}–${event.end}</span>
         <span>${escapeHtml(event.place)} · ${escapeHtml(event.room)}</span>
-        ${event.regular ? '<span>Каждую неделю</span>' : ''}
+        ${event.regular ? `<span>${escapeHtml(eventRecurrence(event))}</span>` : ''}
       </div>
 
           <p class="description">${escapeHtml(event.description)}</p>
@@ -1561,65 +1624,17 @@ function selectField(key, label, options) {
 
 
 
-function createPage(editEvent = null) {
-  if (editEvent?.pending_changes) editEvent = {...editEvent, ...editEvent.pending_changes};
-  if (editEvent && ['rejected','past'].includes(editEvent.status)) {
-    content.innerHTML = '<p class="notice">Это событие нельзя редактировать. Создайте новое событие.</p><a href="#create">Добавить событие</a>';
-    return;
-  }
-  if (!currentUser) {
-    content.innerHTML = `
-      <section class="empty">
-        <h1>Добавить событие</h1>
-
-        <p class="muted">
-          Чтобы создать мероприятие, необходимо войти в аккаунт.
-        </p>
-
-        <a href="#login">Войти</a>
-      </section>
-    `;
-
-    return;
-  }
-
-  const groupsWithoutPlace = filterGroups.filter(
-    group => group.key !== 'place'
-  );
-
-  const placeGroup = filterGroups.find(
-    group => group.key === 'place'
-  );
-
-  content.innerHTML = `
-    <section class="event-form">
-      <a class="back" href="#home">← На главную</a>
-      <h1>${editEvent ? "Редактировать мероприятие" : "Добавить своё событие"}</h1>
-      ${editEvent ? `<section class="notice"><strong>Изменения должны пройти модерацию.</strong><p>${editEvent.status === 'approved' ? 'До одобрения изменений на сайте останется текущая опубликованная версия.' : 'Событие появится в каталоге и на карте после одобрения.'} Записи участников и комментарии сохранятся.</p><p>${escapeHtml(editEvent.moderation_comment || '')}</p><a href="#event/${editEvent.id}">Вернуться к событию</a></section>` : ''}
-
-      <form id="event-form">
-        <div class="form-grid">
-
-          <label class="field full">
-            Название мероприятия
-            <input
-              name="title"
-              required
-              maxlength="120"
-              placeholder="Например, Вечер настольных игр"
-            >
-          </label>
-
-          <div class="field full">
-              Оформление карточки
+function cardDesignMarkup(selectedColor = 'cream', heading = 'Оформление карточки') {
+  return `<div class="field full">
+              ${heading}
 
               <div class="card-design-options">
                 <fieldset class="color-picker">
                   <legend>Цвет карточки</legend>
                   <div class="color-swatches">
-                    ${[['cream','Кремовый'],['blue','Голубой'],['green','Зелёный'],['lavender','Лавандовый'],['peach','Персиковый'],['pink','Розовый'],['dark','Тёмный']].map(([value,label]) => `
+                    ${PROFILE_EVENT_COLORS.map(([value,label]) => `
                       <label class="color-option">
-                        <input type="radio" name="card_color" value="${value}" ${value==='cream'?'checked':''}>
+                        <input type="radio" name="card_color" value="${value}" ${value===selectedColor?'checked':''}>
                         <span class="color-swatch event-card-${value}" aria-hidden="true"></span>
                         <span>${label}</span>
                       </label>`).join('')}
@@ -1649,7 +1664,73 @@ function createPage(editEvent = null) {
                   </select>
                 </label>
               </div>
-            </div>
+            </div>`;
+}
+
+function bindCardDesign(form) {
+  const labels = Object.fromEntries(PROFILE_EVENT_COLORS.map(([value,label]) => [value,label]));
+  function update() {
+    const value = form.elements.card_color.value || 'cream';
+    form.querySelector('#card-color-preview').className = 'card-color-preview event-card-' + value;
+    form.querySelector('#card-color-name').textContent = labels[value] || labels.cream;
+  }
+  form.querySelectorAll('[name="card_color"]').forEach(input => input.addEventListener('change', update));
+  update();
+}
+
+function createPage(editEvent = null, club = null) {
+  const clubEvent = Boolean(club || editEvent?.club_kind === "special");
+  if (clubEvent) document.body.classList.add("club-page");
+  if (editEvent?.pending_changes) editEvent = {...editEvent, ...editEvent.pending_changes};
+  if (editEvent && (editEvent.club_kind === 'regular' || ['rejected','past'].includes(editEvent.status))) {
+    content.innerHTML = '<p class="notice">Это событие нельзя редактировать. Создайте новое событие.</p><a href="#create">Добавить событие</a>';
+    return;
+  }
+  if (!currentUser) {
+    content.innerHTML = `
+      <section class="empty">
+        <h1>Добавить событие</h1>
+
+        <p class="muted">
+          Чтобы создать мероприятие, необходимо войти в аккаунт.
+        </p>
+
+        <a href="#login">Войти</a>
+      </section>
+    `;
+
+    return;
+  }
+
+  const groupsWithoutPlace = filterGroups.filter(
+    group => group.key !== 'place'
+  );
+
+  const placeGroup = filterGroups.find(
+    group => group.key === 'place'
+  );
+
+  content.innerHTML = `
+    <section class="event-form ${clubEvent ? 'club-form' : ''}">
+      <a class="back" href="${club ? '#account' : '#home'}">← На главную</a>
+      <h1>${editEvent ? "Редактировать мероприятие" : club ? "Специальная встреча клуба" : "Добавить своё событие"}</h1>
+      ${club ? `<p class="notice">От лица клуба «${escapeHtml(club.name)}»</p>` : ''}
+      ${editEvent ? `<section class="notice"><strong>Изменения должны пройти модерацию.</strong><p>${editEvent.status === 'approved' ? 'До одобрения изменений на сайте останется текущая опубликованная версия.' : 'Событие появится в каталоге и на карте после одобрения.'} Записи участников и комментарии сохранятся.</p><p>${escapeHtml(editEvent.moderation_comment || '')}</p><a href="#event/${editEvent.id}">Вернуться к событию</a></section>` : ''}
+
+      <form id="event-form">
+        <div class="form-grid">
+
+          <label class="field full">
+            Название мероприятия
+            <input
+              name="title"
+              required
+              maxlength="120"
+              placeholder="Например, Вечер настольных игр"
+            >
+          </label>
+
+          ${cardDesignMarkup()}
 
             <label class="field full">
             Краткое описание
@@ -1693,13 +1774,13 @@ function createPage(editEvent = null) {
               <input type="text" name="date" inputmode="numeric" placeholder="ДД.ММ.ГГГГ" pattern="[0-9]{2}[.][0-9]{2}[.][0-9]{4}" maxlength="10" required>
             </label>
 
-            <label class="field">
+            ${clubEvent ? '<input type="hidden" name="regular" value="false">' : `<label class="field">
               Повторение
               <select name="regular">
                 <option value="false">Один раз</option>
                 <option value="true">Каждую неделю</option>
               </select>
-            </label>
+            </label>`}
 
             <label class="field">
               Начало
@@ -1730,7 +1811,10 @@ function createPage(editEvent = null) {
 
           <div class="form-grid">
             ${groupsWithoutPlace.map(
-              group => selectField(group.key, group.label, group.options)
+              group => group.key === 'type'
+                ? (clubEvent ? `<label class="field">Тип события<input value="${CLUB_SPECIAL}" readonly><input type="hidden" name="type" value="${CLUB_SPECIAL}"></label>`
+                  : selectField(group.key, group.label, group.options.filter(option => ![CLUB_REGULAR, CLUB_SPECIAL].includes(option))))
+                : selectField(group.key, group.label, group.options)
             ).join('')}
           </div>
         </section>
@@ -1741,7 +1825,7 @@ function createPage(editEvent = null) {
           <div class="form-grid">
             <label class="field">
               Имя организатора
-              <input name="organizer" required maxlength="80">
+              <input name="organizer" required maxlength="${clubEvent ? 100 : 80}" ${clubEvent ? 'readonly' : ''}>
             </label>
 
             <label class="field">
@@ -1786,7 +1870,7 @@ function createPage(editEvent = null) {
   }
 
 
-  const formValues = editEvent || draft;
+  const formValues = editEvent || (club ? {organizer: club.name.slice(0,100), contact: club.schedule?.contact || ""} : draft);
   if (formValues) {
     Object.keys(formValues).forEach(key => {
       if (key !== 'image' && key !== 'id' && key !== 'creator_id' &&
@@ -1802,15 +1886,7 @@ function createPage(editEvent = null) {
     });
   }
 
-  const colorLabels = {cream:'Кремовый',blue:'Голубой',green:'Зелёный',lavender:'Лавандовый',peach:'Персиковый',pink:'Розовый',dark:'Тёмный'};
-  function updateColorPreview() {
-    const value = form.elements.card_color.value;
-    const preview = form.querySelector('#card-color-preview');
-    preview.className = `card-color-preview event-card-${value}`;
-    form.querySelector('#card-color-name').textContent = colorLabels[value];
-  }
-  form.querySelectorAll('[name="card_color"]').forEach(input => input.addEventListener('change', updateColorPreview));
-  updateColorPreview();
+  bindCardDesign(form);
 
   const imageInput = form.elements.image;
   const imagePanel = form.querySelector('#image-preview-panel');
@@ -1864,7 +1940,7 @@ function createPage(editEvent = null) {
   };
 
   form.oninput = () => {
-    if (editEvent) return;
+    if (editEvent || club) return;
     const formData = new FormData(form);
     formData.delete('image');
     draft = Object.fromEntries(formData);
@@ -1977,6 +2053,7 @@ function createPage(editEvent = null) {
     // Подготовка данных мероприятия
     const payload = {
       ...data,
+      ...(club ? {club_id: club.id} : {}),
       regular: data.regular === 'true',
       image_url: imageUrl || existingImageUrl || null
     };
@@ -2001,7 +2078,7 @@ function createPage(editEvent = null) {
         return;
       }
 
-      if (!editEvent) draft = null;
+      if (!editEvent && !club) draft = null;
       const savedEvent = result.event || result;
       if (form.isConnected) location.hash = `event/${savedEvent.id}`;
 
@@ -2051,16 +2128,18 @@ async function render() {
 
   const hash = location.hash;
   const eventPath = location.pathname.match(/^\/events\/(\d+)\/?$/);
-  const route = hash.slice(1) || (eventPath ? `event/${eventPath[1]}` :
-    location.pathname === '/map' ? 'map' : location.pathname === '/events' ? 'catalog' : 'home');
-  document.body.classList.toggle('is-entry', route === 'home');
+  const clubPath = location.pathname.match(/^\/clubs\/(\d+)\/?$/);
+  const route = hash.slice(1) || (clubPath ? `club/${clubPath[1]}` : eventPath ? `event/${eventPath[1]}` :
+    location.pathname === '/map' ? 'map' : location.pathname === '/events' ? 'catalog' : location.pathname === '/clubs' ? 'clubs' : location.pathname === '/admin' ? 'admin' : 'home');
+  document.body.classList.toggle('is-entry', route === 'home' || route === 'clubs');
+  document.body.classList.toggle('club-page', route === 'clubs' || route.startsWith('clubs/') || route.startsWith('club/'));
   closeHeaderMenu();
   navigation.hidden = false;
 
   navigation.querySelectorAll('a').forEach(link => {
     link.removeAttribute('aria-current');
 
-    if (link.hash === '#' + route) {
+    if (link.hash === '#' + route || (link.hash === '#clubs' && (route.startsWith('clubs/') || route.startsWith('club/')))) {
       link.setAttribute('aria-current', 'page');
     }
   });
@@ -2068,6 +2147,18 @@ async function render() {
   if (route === 'home') {
     homePage();
 
+  } else if (route === 'clubs') {
+    clubsHomePage();
+  } else if (route === 'clubs/list') {
+    await clubsListPage();
+  } else if (route === 'clubs/create') {
+    await clubFormPage();
+  } else if (/^clubs\/edit\/\d+$/.test(route)) {
+    await clubFormPage(Number(route.split('/')[2]));
+  } else if (/^clubs\/event\/\d+$/.test(route)) {
+    await createClubEventPage(Number(route.split('/')[2]));
+  } else if (/^club\/\d+$/.test(route)) {
+    await clubDetailPage(Number(route.split('/')[1]));
   } else if (route === 'about') {
     aboutPage();
 
@@ -2318,8 +2409,9 @@ function mapEventPreviewMarkup(events) {
   return events.map(event => {
     const description = Array.from(String(event.description || ''));
     const excerpt = description.length > 70 ? description.slice(0, 67).join('') + '...' : description.join('');
-    const image = event.image_url ? `<img src="${escapeHtml(event.image_url)}" alt="" loading="lazy">` : '<span class="map-preview-placeholder" aria-hidden="true">✦</span>';
-    return `<article class="map-preview-card">${image}<div class="map-preview-copy"><h3>${escapeHtml(event.title)}</h3><div class="map-preview-tags">${[event.activity, event.type, event.duration].map(tag => `<span class="tag">${escapeHtml(tag)}</span>`).join('')}</div><p>${escapeHtml(excerpt)}</p><a href="#event/${event.id}">Открыть событие ↗</a></div></article>`;
+    const photo = event.club_image_url || event.image_url;
+    const image = photo ? `<img src="${escapeHtml(photo)}" alt="" loading="lazy">` : '<span class="map-preview-placeholder" aria-hidden="true">✦</span>';
+    return `<article class="map-preview-card">${image}<div class="map-preview-copy"><h3>${escapeHtml(event.title)}</h3><div class="map-preview-tags">${[event.activity, event.type, event.duration].map(tag => `<span class="tag">${escapeHtml(tag)}</span>`).join('')}</div><p>${escapeHtml(excerpt)}</p>${event.club_id ? clubCreatorMarkup(event.club_creator_names, event.club_creator_avatar_url) : ''}<a href="#event/${event.id}">Открыть событие ↗</a></div></article>`;
   }).join('');
 }
 
@@ -2552,6 +2644,7 @@ async function mapPage(focusedId = null) {
       const group = groups[Number(pin.dataset.previewGroup)];
       if (!group || scroll.classList.contains('is-dragging')) return;
       clearTimeout(previewTimer);
+      preview.classList.toggle("club-map-preview", group.events.some(event => event.club_id));
       preview.innerHTML = mapEventPreviewMarkup(group.events);
       preview.hidden = false;
       const rect = pin.getBoundingClientRect();
@@ -2606,7 +2699,7 @@ async function mapPage(focusedId = null) {
 
       pins.innerHTML = groups.map((group, index) => {
         const position = pinPosition(group);
-        const focusedClass = group.events.some(event => event.id === focusedId) ? " focused-pin" : "";
+        const focusedClass = (group.events.some(event => event.id === focusedId) ? " focused-pin" : "") + (group.events.some(event => event.club_id) ? " club-map-pin" : "");
         const [event] = group.events;
         if (group.events.length === 1) {
           const title = escapeHtml(event.title);

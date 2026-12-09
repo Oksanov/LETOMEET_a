@@ -952,14 +952,14 @@ body.is-entry main {min-height:calc(100svh - 80px);display:flex;align-items:cent
 body.is-entry .home-start {width:100%;min-height:0;padding-bottom:0}
 .profile-identity h2 {color:var(--black);-webkit-text-stroke:3px var(--white);paint-order:stroke fill;text-shadow:1px 1px var(--white),-1px -1px var(--white),1px -1px var(--white),-1px 1px var(--white)}
 .mobile-account,.menu-toggle {display:none}
-@media (min-width:761px) {
+@media (min-width:1001px) {
   .site-header {flex-wrap:nowrap;gap:clamp(8px,1.5vw,24px);padding-inline:clamp(12px,2vw,5%)}
   .site-header #navigation {order:initial;width:auto;gap:clamp(8px,1.4vw,30px);font-size:clamp(13px,1.5vw,15px);white-space:nowrap}
   .site-header #auth-panel {margin-left:0;min-width:0}
   .site-header .auth-user {flex-wrap:nowrap;white-space:nowrap}
   .site-header #theme-toggle {order:initial;flex-shrink:0}
 }
-@media(max-width:760px){
+@media(max-width:1000px){
   .site-header {display:grid;grid-template-columns:minmax(0,1fr) 44px 44px;align-items:center;gap:8px 12px;padding:10px 16px}
   .site-header .site-brand {grid-column:1;grid-row:1;min-width:0;padding:0}
   .site-header .logo {font-size:24px}
@@ -1004,3 +1004,105 @@ body.is-entry .home-start {width:100%;min-height:0;padding-bottom:0}
 .profile-upload input[type="file"] {display:block;width:100%;box-sizing:border-box}
 .profile-upload [data-profile-preview]:not(:empty) {margin-top:18px;display:flow-root}
 .profile-upload [data-profile-preview] > img {display:block;position:static;transform:none;margin:0;max-width:100%}
+
+/* Club pages use the existing school palette, with a slightly darker accent. */
+:root {
+  --club-surface: #f0ebdb;
+  --club-border: #9e8a55;
+  --club-header: #d8c17a;
+  --club-pin: #49370e;
+}
+:root[data-theme="dark"] {
+  --club-surface: #141a14;
+  --club-border: #9c895c;
+  --club-header: #2c3024;
+  --club-pin: #49370e;
+}
+.clubs-nav {font-weight:700;white-space:nowrap}
+body.club-page {background:var(--club-surface)}
+body.club-page .site-header {background:var(--club-header)}
+.club-event-card {border-color:var(--club-border)!important}
+.club-event-detail {border:1px solid var(--club-border);padding:20px;border-radius:12px}
+.club-map-pin {background:var(--club-pin)!important}
+.map-event-preview.club-map-preview {border-color:var(--club-border);box-shadow:inset 0 0 0 1px var(--club-border),0 6px 24px #0003}
+.club-list-card {display:flex;gap:20px;align-items:flex-start;padding:20px;margin:16px 0;border:1px solid var(--club-border);border-radius:10px;text-decoration:none}
+.club-list-card:hover h2 {text-decoration:underline}
+.club-list-card h2 {margin-bottom:8px;overflow-wrap:anywhere}
+.club-list-card p {overflow-wrap:anywhere;margin-bottom:8px}
+.club-avatar {width:80px;height:80px;flex:0 0 80px;object-fit:cover;border-radius:50%;border:1px solid var(--club-border)}
+.club-initial {display:grid;place-items:center;background:var(--club-header);font-size:32px;font-weight:700}
+.club-detail {overflow:hidden;border:1px solid var(--club-border);border-radius:12px;background:var(--white)}
+.club-banner {height:clamp(125px,24vw,245px);background:var(--club-header)}
+.club-banner img {width:100%;height:100%;object-fit:cover;display:block}
+.club-detail-body {padding:24px}
+.club-identity {display:flex;align-items:center;gap:18px;margin-bottom:20px}
+.club-identity h1 {margin:0 0 4px;overflow-wrap:anywhere}
+.club-identity p {margin:0}
+.club-meeting-link {display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px;margin:8px 0;border:1px solid var(--club-border);border-radius:6px;text-decoration:none}
+.club-meeting-link strong {width:100%}
+.club-meeting-link:hover {background:var(--light)}
+.club-form .club-schedule {margin-top:16px}
+.club-photo-field {min-width:0}
+.club-photo-field input {max-width:100%}
+.club-photo-preview {display:block;max-width:100%;object-fit:cover;border-radius:8px;margin-top:8px}
+.club-photo-preview.banner {width:100%;max-height:220px;aspect-ratio:3/1}
+.club-photo-preview.image {width:100px;height:100px}
+.club-photo-field button {align-self:flex-start}
+.club-account-card {border:1px solid var(--club-border);border-radius:8px;padding:16px}
+.club-account-card .actions {margin:0}
+.club-event-label {color:var(--dull)}
+@media (max-width:760px) {
+  .club-list-card {gap:12px;padding:14px}
+  .club-avatar {width:60px;height:60px;flex-basis:60px}
+  .club-detail-body {padding:14px}
+  .club-event-detail {padding:12px}
+}
+@media (min-width:1001px) {
+  .site-header #navigation {gap:clamp(6px,1vw,18px);min-width:0}
+  .site-header .auth-user,.site-header .auth-links {gap:8px}
+  .site-header .auth-account-name {max-width:clamp(36px,9vw,145px)}
+}
+.club-admin-images {display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.club-admin-images img {max-width:150px;max-height:90px;object-fit:contain;border-radius:5px}
+
+/* Keep the card palette in one row at desktop form widths. */
+.card-design-options {grid-template-columns:minmax(0,1fr) 150px;align-items:start;gap:14px}
+.card-design-options .color-swatches {display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:5px}
+.card-design-options .color-option {min-width:0;font-size:10px;text-align:center}
+.card-design-options .color-swatch {width:34px;height:34px}
+.card-design-options select {width:100%;min-width:0}
+.club-list-card.event-card-cream {background:#f8f4e8}
+[data-theme="dark"] .club-list-card.event-card-cream {background:#302f25}
+.club-list-card.event-card {display:flex}
+.club-list-card .club-list-copy {min-width:0;flex:1}
+.club-creators {display:inline-flex;align-items:center;gap:6px;max-width:100%;font-size:13px;overflow-wrap:anywhere}
+.club-creators img {width:28px;height:28px;border-radius:50%;object-fit:cover;flex:0 0 28px}
+.map-preview-copy .club-creators {display:block;font-size:11px;margin:4px 0}
+@media(max-width:760px) {
+  .card-design-options {grid-template-columns:minmax(0,1fr)}
+  .card-design-options .color-swatches {grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 6px}
+  .card-design-options .color-option {font-size:12px}
+}
+#club-creator_avatar {margin-top:4px}
+.map-preview-copy .club-creators {display:flex}
+.map-preview-copy .club-creators img {width:22px;height:22px;flex-basis:22px}
+
+.welcome-carousels {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:stretch}
+.welcome-carousel {min-width:0;display:flex;flex-direction:column;height:100%}
+.welcome-carousel .trending-heading {gap:8px;min-height:66px}
+.welcome-carousel .trending-track {position:relative;flex:1}
+.welcome-carousel .trend-slide {grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}
+.welcome-carousel .trend-copy {padding:18px;min-width:0;overflow-wrap:anywhere}
+.welcome-carousel .trend-copy h3 {font-size:19px}
+.welcome-carousel .trend-art {min-width:0}
+.welcome-carousel .trend-art > span:first-child {font-size:70px}
+.welcome-club-carousel .trend-slide,.welcome-club-carousel .trend-empty {background:var(--club-surface);border-color:var(--club-border)}
+.welcome-club-carousel .trend-art {background:var(--club-header)}
+.welcome-choices {display:grid;gap:12px}
+.welcome-club-choices {background:var(--club-surface);border-color:var(--club-border)}
+.welcome-club-choices .home-choice:hover {background:var(--club-header)}
+@media(max-width:760px) {
+  .welcome-carousels {grid-template-columns:1fr}
+  .welcome-carousel .trending-heading {min-height:0}
+  .welcome-carousel .trend-slide {grid-template-columns:minmax(0,1fr)}
+}
