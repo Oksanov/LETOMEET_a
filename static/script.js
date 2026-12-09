@@ -1136,7 +1136,6 @@ async function welcomePage() {
         <div class="trend-copy"><span class="trend-badge">${Number(e.count)>0 ? `${Number(e.count)} участников` : 'Будь первым участником'}</span><h3>${escapeHtml(e.title)}</h3><p>${escapeHtml(e.summary)}</p><p class="small">${e.regular?escapeHtml(eventRecurrence(e))+' · ':''}${dateLabel(e.date)} · ${escapeHtml(e.time)}<br>${escapeHtml(e.place)} · ${escapeHtml(e.room)}</p><a class="primary" href="#event/${e.id}">Подробнее о событии ↗</a></div>
         <div class="trend-art">${e.image_url?`<img src="${escapeHtml(e.image_url)}" alt="" ${i?'loading="lazy"':''} decoding="async">`:`<span aria-hidden="true">${escapeHtml(e.card_emoji||'✦')}</span><span class="trend-art-label">LETOMEET / ${String(i+1).padStart(2,'0')}</span>`}</div></article>`).join('');
   content.innerHTML = `<section class="home welcome-home" aria-label="Главная">
-    <div class="home-intro"><div><h1>Найдите друг друга</h1></div><a class="secondary" href="#map">На карту ↗</a></div>
     <div class="welcome-carousels">
       <div class="welcome-column">
       ${welcomeCarousel('events','В центре внимания','Предстоящие события — по числу записавшихся',featured.length,eventSlides,'<p>Пока нет предстоящих опубликованных событий.</p><a class="primary" href="#create">Добавить событие :D</a>')}
@@ -1146,6 +1145,7 @@ async function welcomePage() {
       <div id="welcome-clubs"><p class="muted">Загрузка клубов…</p></div>
       <div class="home-choices welcome-column-choices welcome-club-choices"><a class="home-choice" href="#clubs/list"><span>Список клубов</span><span class="arrow" aria-hidden="true">↗</span></a><a class="home-choice" href="#clubs/create"><span>Добавить страницу клуба</span><span class="arrow" aria-hidden="true">+</span></a></div>
       </div>
+    <a class="secondary" href="#map">На карту ↗</a></div>
     </div>
   </section>`;
   bindWelcomeCarousels();
