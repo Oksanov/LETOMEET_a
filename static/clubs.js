@@ -190,6 +190,29 @@ async function loadAdminClubs(host) {
   } catch (error) { clubError(host, error); }
 }
 
+let clubCreationAccepted = false;
+
+function clubCreationWarning() {
+  clubCreationAccepted = false;
+  content.innerHTML = `<article class="club-creation-warning" aria-labelledby="club-warning-title">
+    <a class="back" href="#clubs">← К клубам</a>
+    <h1 id="club-warning-title">! Предупреждение !</h1>
+    <p>Всем привет! Перед созданием клуба важно понимать, что этим вы создаёте официальное сообщество в Летово. Очень просим отнестись к этому серьёзно и не создавать клубы по приколу :)</p>
+    <p>У клуба обязательно должны быть:</p>
+    <ul>
+      <li>Какая-либо форма постоянства — регулярные сборы или другая деятельность, которая будет продолжаться.</li>
+      <li>Группа или канал, в котором будет оставляться вся актуальная информация о деятельности клуба, изменениях и предстоящих встречах.</li>
+      <li>Организаторы клуба и их актуальные контакты, чтобы любой заинтересовавшийся мог с вами связаться.</li>
+    </ul>
+    <p>Очень важно, чтобы после создания страницы клуб продолжал существовать и чтобы было понятно, кто его организовывает, куда и когда можно прийти и с кем можно связаться. Если вы готовы за это отвечать — будем рады видеть ваш клуб на LETOMEET!</p>
+    <button class="primary" id="accept-club-warning" type="button">Да, я соглашаюсь</button>
+  </article>`;
+  content.querySelector('#accept-club-warning').onclick = () => {
+    clubCreationAccepted = true;
+    location.hash = 'clubs/create/form';
+  };
+}
+
 async function clubFormPage(id = null) {
   if (!currentUser) {
     content.innerHTML = '<h1>Добавить страницу клуба</h1><p>Войдите, чтобы подать заявку.</p><a href="#login">Войти</a>';

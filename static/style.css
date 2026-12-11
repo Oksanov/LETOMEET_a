@@ -1120,3 +1120,9 @@ body.club-page .site-header {background:var(--club-header)}
 .club-organizers-display {display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:13px}
 .club-organizers-display .club-creators img {width:28px;height:28px}
 @media(max-width:480px){.club-organizer-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 32px;gap:6px}.club-organizer-row [data-remove-organizer]{padding:4px}}
+
+.club-creation-warning {max-width:720px;margin:0 auto;line-height:1.7}
+.club-creation-warning h1 {margin:24px 0}
+.club-creation-warning li {margin:8px 0}
+.club-creation-warning ul {padding-left:24px;margin:16px 0 24px}
+.club-creation-warning .primary {margin-top:16px}

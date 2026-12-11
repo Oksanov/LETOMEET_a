@@ -1136,6 +1136,7 @@ async function welcomePage() {
         <div class="trend-copy"><span class="trend-badge">${Number(e.count)>0 ? `${Number(e.count)} участников` : 'Будь первым участником'}</span><h3>${escapeHtml(e.title)}</h3><p>${escapeHtml(e.summary)}</p><p class="small">${e.regular?escapeHtml(eventRecurrence(e))+' · ':''}${dateLabel(e.date)} · ${escapeHtml(e.time)}<br>${escapeHtml(e.place)} · ${escapeHtml(e.room)}</p><a class="primary" href="#event/${e.id}">Подробнее о событии ↗</a></div>
         <div class="trend-art">${e.image_url?`<img src="${escapeHtml(e.image_url)}" alt="" ${i?'loading="lazy"':''} decoding="async">`:`<span aria-hidden="true">${escapeHtml(e.card_emoji||'✦')}</span><span class="trend-art-label">LETOMEET / ${String(i+1).padStart(2,'0')}</span>`}</div></article>`).join('');
   content.innerHTML = `<section class="home welcome-home" aria-label="Главная">
+    <div class="home-intro"><div><h1>Найдите друг друга</h1></div><a class="secondary" href="#map">На карту ↗</a></div>
     <div class="welcome-carousels">
       <div class="welcome-column">
       ${welcomeCarousel('events','В центре внимания','Предстоящие события — по числу записавшихся',featured.length,eventSlides,'<p>Пока нет предстоящих опубликованных событий.</p><a class="primary" href="#create">Добавить событие :D</a>')}
@@ -1146,7 +1147,6 @@ async function welcomePage() {
       <div class="home-choices welcome-column-choices welcome-club-choices"><a class="home-choice" href="#clubs/list"><span>Список клубов</span><span class="arrow" aria-hidden="true">↗</span></a><a class="home-choice" href="#clubs/create"><span>Добавить страницу клуба</span><span class="arrow" aria-hidden="true">+</span></a></div>
       </div>
     </div>
-    <a class="secondary" href="#map">На карту ↗</a></div>
   </section>`;
   bindWelcomeCarousels();
   const host = content.querySelector('#welcome-clubs');
@@ -2131,6 +2131,7 @@ async function render() {
   const clubPath = location.pathname.match(/^\/clubs\/(\d+)\/?$/);
   const route = hash.slice(1) || (clubPath ? `club/${clubPath[1]}` : eventPath ? `event/${eventPath[1]}` :
     location.pathname === '/map' ? 'map' : location.pathname === '/events' ? 'catalog' : location.pathname === '/clubs' ? 'clubs' : location.pathname === '/admin' ? 'admin' : 'home');
+  if (route !== 'clubs/create/form') clubCreationAccepted = false;
   document.body.classList.toggle('is-entry', route === 'home' || route === 'clubs');
   document.body.classList.toggle('club-page', route === 'clubs' || route.startsWith('clubs/') || route.startsWith('club/'));
   closeHeaderMenu();
@@ -2152,7 +2153,10 @@ async function render() {
   } else if (route === 'clubs/list') {
     await clubsListPage();
   } else if (route === 'clubs/create') {
-    await clubFormPage();
+    clubCreationWarning();
+  } else if (route === 'clubs/create/form') {
+    if (clubCreationAccepted) await clubFormPage();
+    else location.hash = 'clubs/create';
   } else if (/^clubs\/edit\/\d+$/.test(route)) {
     await clubFormPage(Number(route.split('/')[2]));
   } else if (/^clubs\/event\/\d+$/.test(route)) {
