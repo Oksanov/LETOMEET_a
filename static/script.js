@@ -72,7 +72,6 @@ function filterFields(groups = filterGroups, selected = filters, includeDates = 
   const branch = (group, node) => {
     if (!node.children?.length) return checkbox(group, node.value, node.label);
     const body = node.children.map(child => branch(group, child)).join('');
-    // Boarding houses and outdoor locations use the same expandable controls.
     if (node.value === 'Улица' || node.value === 'Дом пансиона' || node.value.startsWith('Дом пансиона · ')) {
       return `<details class="filter-branch" ${locationNodeValues(node.children).some(value => (selected[group.key] || []).includes(value)) ? 'open' : ''}><summary>${escapeHtml(node.label)}</summary><div class="filter-branch-body">${body}</div></details>`;
     }
@@ -869,11 +868,6 @@ async function accountPage() {
     const registrationsContainer =
       document.querySelector('#my-registrations');
 
-
-    // ==========================================
-    // МОИ МЕРОПРИЯТИЯ
-    // ==========================================
-
     if (!myEvents.length) {
       eventsContainer.innerHTML = `
         <div class="empty">
@@ -943,11 +937,6 @@ async function accountPage() {
         </article>
       `).join('');
     }
-
-
-    // ==========================================
-    // МОИ ЗАПИСИ
-    // ==========================================
 
     if (!registrations.length) {
       registrationsContainer.innerHTML = `
@@ -1556,9 +1545,7 @@ async function eventPage(event, preview = false) {
     leaveButton.style.display = currentUser?.id === event.creator_id ? 'none' : 'inline-block';
   }
 
-  // Кнопка "Я пойду"
   joinButton.onclick = async () => {
-    // Если уже записан — открываем контакты
     if (isJoined) {
       document.querySelector('#dialog-links').innerHTML =
         contactLinks(event);
@@ -1589,7 +1576,6 @@ async function eventPage(event, preview = false) {
     dialog.showModal();
   };
 
-  // Кнопка "Отменить запись"
   leaveButton.onclick = async () => {
     const success = await leaveEvent(event.id);
 
@@ -1848,7 +1834,6 @@ function createPage(editEvent = null, club = null) {
   `;
 
   const form = document.querySelector('#event-form');
-  // Keep entry formats predictable on systems using an English locale.
   for (const key of ['date', 'time', 'end']) {
     const input = form.elements[key];
     input.addEventListener('input', event => {
@@ -1969,13 +1954,11 @@ function createPage(editEvent = null, club = null) {
       error.textContent = photoChecking ? 'Дождитесь проверки фото.' : 'Исправьте ошибку фото или нажмите «Убрать фото».';
       return;
     }
-    // Проверка размера изображения
     if (imageFile && imageFile.size > 4 * 1024 * 1024) {
       error.textContent = 'Изображение должно быть не больше 4 МБ.';
       return;
     }
 
-    // Проверка времени
     if (data.end <= data.time) {
       error.textContent = 'Окончание должно быть позже начала. Укажите время в пределах одного дня.';
       return;
@@ -1985,7 +1968,6 @@ function createPage(editEvent = null, club = null) {
     if (/^@[A-Za-z0-9_]{1,32}$/.test(data.contact)) data.contact = 'https://t.me/' + data.contact.slice(1);
     const schoolContact = /^[a-z0-9.!#$%&'*+\/=?^_`{|}~-]+@(student\.letovo\.ru|letovo\.ru)$/i.test(data.contact);
     if (!data.contact) {error.textContent='Укажите ЛС организатора.';return;}
-    // Проверка ссылок
     for (const key of ['chat', 'contact']) {
       if (key === 'contact' && schoolContact) continue;
       if (!data[key]) continue;
@@ -2003,7 +1985,6 @@ function createPage(editEvent = null, club = null) {
       }
     }
 
-    // Проверка текстовых полей
     for (const key of [
       'title',
       'summary',
@@ -2019,7 +2000,6 @@ function createPage(editEvent = null, club = null) {
       }
     }
 
-    // Загрузка изображения
     let imageUrl = null;
 
     if (imageFile && imageFile.size > 0) {
@@ -2050,7 +2030,6 @@ function createPage(editEvent = null, club = null) {
       }
     }
 
-    // Подготовка данных мероприятия
     const payload = {
       ...data,
       ...(club ? {club_id: club.id} : {}),
@@ -2058,7 +2037,6 @@ function createPage(editEvent = null, club = null) {
       image_url: imageUrl || existingImageUrl || null
     };
 
-    // Create a new event or resubmit the corrected rejected event.
     try {
       const response = await fetch(
         editEvent ? `/api/events/${editEvent.id}` : '/api/events',
@@ -2430,7 +2408,6 @@ function mapPeriodEvents(events, period, now = new Date()) {
 }
 
 function mapFloorEventSections(events, now = new Date()) {
-  // The school timetable uses Moscow time, including for visitors abroad.
   const parts = new Intl.DateTimeFormat('en-US', {timeZone: 'Europe/Moscow',
     year: 'numeric', month: '2-digit', day: '2-digit'}).formatToParts(now);
   const part = type => parts.find(item => item.type === type).value;
@@ -2688,8 +2665,6 @@ async function mapPage(focusedId = null) {
       const visible = eventsByFloor[Number(select.value)];
       const {clientWidth: width, clientHeight: height} = map;
       if (!width || !height) return;
-
-      // Group pins that would overlap at this zoom, including events in the same room.
       for (const marker of visible) {
         const group = groups.find(point =>
           Math.hypot((point.x - marker.x) * width, (point.y - marker.y) * height) < 30
