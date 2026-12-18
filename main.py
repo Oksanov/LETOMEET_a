@@ -58,6 +58,7 @@ from models import (
     User, Profile, ProfileAppearance, AuthCode, Event, EventChange,
     Registration, SecurityCounter, EventImage, Comment, Club, ClubEvent, ClubPresentation,
     AccountModeration, ClubMembership, account_visible, visible_accounts,
+    Flashmob, FlashmobAuthor, FlashmobProposal, EventFlashmob, NotificationInterest, BrowserSubscription, EventNotice, PushReceipt,
 )
 
 app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax", SESSION_COOKIE_SECURE=os.environ.get("APP_ENV") == "production")
@@ -358,6 +359,12 @@ def filter_events(query_base, args):
         if selected:
             query_base = query_base.filter(getattr(Event, group["key"]).in_(selected))
 
+    flashmobs = [int(value) for value in args.getlist("flashmob") if re.fullmatch(r"[0-9]{1,9}", value)]
+    if flashmobs:
+        query_base = query_base.join(EventFlashmob).join(Flashmob).filter(
+            Flashmob.id.in_(flashmobs), Flashmob.published.is_(True)
+        )
+
     date_from = args.get("from", "")
     date_to = args.get("to", "")
 
@@ -399,6 +406,11 @@ def maintain_events(today=None):
                 else:
                     weeks = ((today - previous).days + 6) // 7
                     event.date = (previous + timedelta(weeks=weeks)).isoformat()
+                    tag = db.session.get(EventFlashmob, event.id)
+                    if tag:
+                        flashmob = db.session.get(Flashmob, tag.flashmob_id)
+                        if not flashmob or event.date > flashmob.ends:
+                            db.session.delete(tag)
             except ValueError:
                 event.status = "past"
         else:
@@ -415,6 +427,9 @@ def maintain_events(today=None):
         Comment.query.filter(Comment.event_id.in_(old_ids)).delete(synchronize_session=False)
         Registration.query.filter(Registration.event_id.in_(old_ids)).delete(synchronize_session=False)
         ClubEvent.query.filter(ClubEvent.event_id.in_(old_ids)).delete(synchronize_session=False)
+        EventFlashmob.query.filter(EventFlashmob.event_id.in_(old_ids)).delete(synchronize_session=False)
+        EventNotice.query.filter(EventNotice.event_id.in_(old_ids)).delete(synchronize_session=False)
+        NotificationInterest.query.filter(NotificationInterest.kind=="event", NotificationInterest.value.in_([str(id) for id in old_ids])).delete(synchronize_session=False)
         Event.query.filter(Event.id.in_(old_ids)).delete(synchronize_session=False)
     db.session.commit()
     return {"archived": archived_count, "deleted": len(old_ids)}
@@ -606,6 +621,8 @@ import routes.admin
 import routes.media
 import routes.clubs
 import routes.memberships
+import routes.flashmobs
+import routes.notifications
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0",port=5000,debug=False)

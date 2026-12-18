@@ -33,6 +33,7 @@ def next_meeting(anchor, frequency, today):
 
 
 def sync_regular_event(club, today):
+    from models import EventNotice
     import json
     from datetime import date
     schedule = json.loads(club.schedule)
@@ -64,7 +65,8 @@ def sync_regular_event(club, today):
         event = Event(**values, creator_id=club.owner_id, count=1)
         db.session.add(event)
         db.session.flush()
-        db.session.add_all([ClubEvent(event_id=event.id, club_id=club.id, kind="regular"),
+        db.session.add_all([EventNotice(event_id=event.id,kind="publication"),
+                            ClubEvent(event_id=event.id, club_id=club.id, kind="regular"),
                             Registration(event_id=event.id, user_id=club.owner_id)])
 
 

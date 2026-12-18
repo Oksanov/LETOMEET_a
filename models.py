@@ -157,9 +157,18 @@ class Event(db.Model):
                               club_creator_avatar_url=presentation["creator_avatar_url"], club_image_url=club.image_url,
                               club_frequency=json.loads(club.schedule).get("frequency") if link.kind == "regular" else None)
 
+        tag = db.session.get(EventFlashmob, self.id)
+        flashmob = db.session.get(Flashmob, tag.flashmob_id) if tag else None
+        if flashmob and (flashmob.published or include_changes):
+            result.update(flashmob_id=flashmob.id, flashmob_name=flashmob.name)
+
         if include_changes:
             change = db.session.get(EventChange, self.id)
             result["pending_changes"] = json.loads(change.payload) if change else None
+            proposed = result["pending_changes"]
+            if proposed is not None and "flashmob_id" in proposed:
+                proposed_flashmob = db.session.get(Flashmob, proposed["flashmob_id"]) if proposed["flashmob_id"] else None
+                proposed["flashmob_name"] = proposed_flashmob.name if proposed_flashmob else None
             result["change_id"] = change.version if change else None
             result["change_status"] = change.state if change else None
             result["change_comment"] = change.comment if change else None
@@ -303,3 +312,66 @@ class ClubMembership(db.Model):
         user = db.session.get(User, self.user_id)
         return {"club_id": self.club_id, "user_id": self.user_id, "username": user.username if user else "",
                 "status": self.status, "contact": self.contact, "comment": self.comment, "version": self.version}
+
+class Flashmob(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(150), nullable=False)
+    organizer = db.Column(db.String(200), nullable=False)
+    description = db.Column(db.Text, nullable=False)
+    starts = db.Column(db.String(10), nullable=False)
+    ends = db.Column(db.String(10), nullable=False)
+    tags_json = db.Column(db.Text, nullable=False, default="[]")
+    published = db.Column(db.Boolean, nullable=False, default=False)
+    version = db.Column(db.String(32), nullable=False, default=lambda: uuid.uuid4().hex)
+
+    def to_dict(self):
+        return {"id": self.id, "name": self.name, "organizer": self.organizer,
+                "description": self.description, "starts": self.starts, "ends": self.ends,
+                "tags": json.loads(self.tags_json), "published": self.published, "version": self.version}
+
+
+class FlashmobAuthor(db.Model):
+    flashmob_id = db.Column(db.Integer, db.ForeignKey("flashmob.id"), primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), primary_key=True)
+
+
+class FlashmobProposal(db.Model):
+    flashmob_id = db.Column(db.Integer, db.ForeignKey("flashmob.id"), primary_key=True)
+    author_id = db.Column(db.Integer, db.ForeignKey("user.id"), primary_key=True)
+    payload = db.Column(db.Text, nullable=False)
+    base_version = db.Column(db.String(32), nullable=False)
+    version = db.Column(db.String(32), nullable=False, default=lambda: uuid.uuid4().hex)
+    status = db.Column(db.String(20), nullable=False, default="pending")
+    comment = db.Column(db.Text)
+
+
+class EventFlashmob(db.Model):
+    event_id = db.Column(db.Integer, db.ForeignKey("event.id"), primary_key=True)
+    flashmob_id = db.Column(db.Integer, db.ForeignKey("flashmob.id"), nullable=False, index=True)
+
+
+class NotificationInterest(db.Model):
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), primary_key=True)
+    kind = db.Column(db.String(20), primary_key=True)
+    value = db.Column(db.String(200), primary_key=True)
+    since = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+
+
+class BrowserSubscription(db.Model):
+    endpoint_key = db.Column(db.String(64), primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    payload = db.Column(db.Text, nullable=False)
+
+
+class EventNotice(db.Model):
+    id = db.Column(db.String(32), primary_key=True, default=lambda: uuid.uuid4().hex)
+    event_id = db.Column(db.Integer, nullable=False, index=True)
+    kind = db.Column(db.String(20), nullable=False)
+    flashmob_id = db.Column(db.Integer)
+    created = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+
+
+class PushReceipt(db.Model):
+    endpoint_key = db.Column(db.String(64), primary_key=True)
+    message_key = db.Column(db.String(100), primary_key=True)
+    created = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
