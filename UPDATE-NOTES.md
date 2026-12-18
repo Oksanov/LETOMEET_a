@@ -192,3 +192,10 @@ PostgreSQL/Neon, развёртывание и выполнение распис
 - Kept the existing database files and schema unchanged.
 - Static validation: Python compilation and all seven JavaScript syntax checks passed. Runtime/unit tests still need to be run in the project's configured environment with dependencies installed.
 
+
+## Флешмобы и уведомления
+
+- Флешмобы можно публиковать, сохранять как черновики и редактировать вместе с соавторами. Правки соавторов проверяются отдельно в админ-панели.
+- Текущие флешмобы фильтруют каталог. У каждого флешмоба есть страница с одобренными событиями и кнопкой «Следить».
+- В личном кабинете можно подписаться на новые одобренные события по тегам. Для мероприятий, на которые вы записались, можно включить напоминание и уведомления о правках.
+- Для отправки уведомлений на хостинге настройте ключи Web Push и расписание из SETUP.md.
