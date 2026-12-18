@@ -57,6 +57,7 @@ from club_service import CLUB_TYPES, REGULAR_TYPE, SPECIAL_TYPE, next_meeting
 from models import (
     User, Profile, ProfileAppearance, AuthCode, Event, EventChange,
     Registration, SecurityCounter, EventImage, Comment, Club, ClubEvent, ClubPresentation,
+    AccountModeration, ClubMembership, account_visible, visible_accounts,
 )
 
 app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax", SESSION_COOKIE_SECURE=os.environ.get("APP_ENV") == "production")
@@ -604,6 +605,7 @@ import routes.profile
 import routes.admin
 import routes.media
 import routes.clubs
+import routes.memberships
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0",port=5000,debug=False)
