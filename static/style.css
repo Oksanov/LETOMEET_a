@@ -1192,7 +1192,7 @@ body.club-page .site-header {background:var(--club-header)}
 .flash-filters {margin: 0 0 14px; padding: 8px 12px 12px}
 .flash-filters legend {font-size: 1.12rem; font-weight: 700; padding-inline: 5px}
 .flash-filter {display: flex; align-items: flex-start; gap: 8px; font-family: var(--flash-font); font-weight: 650; color: var(--flash-ink); margin-block: 5px}
-.flash-filter input {margin-top: .25em; accent-color: var(--flash-ink)}
+.flash-filter input[type="checkbox"] {flex: 0 0 16px; width: 16px; height: 16px; padding: 0; margin: .25em 0 0; accent-color: var(--flash-ink);}
 .flash-filters > a {display: inline-block; margin-top: 6px; color: var(--flash-ink)}
 .tag.flash-tag {background: var(--flash-surface); border: 1px solid var(--flash-edge); color: var(--flash-ink)}
 .flash-footer, .catalog-notification-note {margin-block: 28px 8px}
