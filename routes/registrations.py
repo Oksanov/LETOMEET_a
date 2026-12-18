@@ -15,7 +15,7 @@ def join_event(event_id):
     if not event:
         return jsonify({"error": "Мероприятие не найдено"}), 404
 
-    if event.status != "approved":
+    if event.status != "approved" or not account_visible(event.creator_id):
         return jsonify(error="Событие не опубликовано"), 404
 
     # Проверяем, не записан ли пользователь уже
@@ -95,7 +95,7 @@ def my_registrations():
     for registration in registrations:
         event = Event.query.get(registration.event_id)
 
-        if event:
+        if event and (account_visible(event.creator_id) or event.creator_id == user_id):
             events.append(event.to_dict())
 
     return jsonify({

@@ -125,6 +125,8 @@ def register_verify():
         db.session.rollback()
         return jsonify(error="Код уже использован. Запросите новый."), 400
     db.session.add(user)
+    db.session.flush()
+    db.session.add(AccountModeration(user_id=user.id, status="pending"))
     db.session.commit()
 
     session.clear()

@@ -29,6 +29,16 @@ def update_profile():
         if not isinstance(value, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", value):
             return jsonify(error="Цвет должен быть в формате #RRGGBB"), 400
         colors[field] = value.lower()
+    old = user.to_dict()
+    changed = name.strip() != old["username"] or any(old[key] != value for key,value in {**images, **colors}.items())
+    review = db.session.get(AccountModeration, user.id)
+    if changed or (review and review.status == "rejected"):
+        if not review:
+            review = AccountModeration(user_id=user.id)
+            db.session.add(review)
+        review.status = "pending"
+        review.comment = None
+        review.version = uuid.uuid4().hex
     if not appearance:
         appearance = ProfileAppearance(user_id=user.id)
         db.session.add(appearance)

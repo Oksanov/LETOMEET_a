@@ -130,3 +130,24 @@ def reject_event(event_id):
     db.session.commit()
     db.session.expire_all()
     return jsonify(success=True, event=db.session.get(Event, event_id).to_dict())
+
+@app.post("/api/admin/users/<int:user_id>/moderate")
+def moderate_account(user_id):
+    _, error = admin_required()
+    if error:
+        return error
+    db.get_or_404(User, user_id)
+    review = db.session.get(AccountModeration, user_id)
+    data = request.get_json(silent=True) or {}
+    status, comment = data.get("status"), data.get("comment", "")
+    if status not in ("approved", "rejected") or not isinstance(comment, str) or len(comment)>2000 or (status=="rejected" and not comment.strip()):
+        return jsonify(error="Укажите решение и причину отклонения."), 400
+    if not review or review.status != "pending" or review.version != data.get("version"):
+        return jsonify(error="Заявка изменилась. Обновите страницу."), 409
+    changed = AccountModeration.query.filter_by(user_id=user_id, status="pending", version=review.version).update(
+        {"status":status,"comment":comment.strip() or None,"version":uuid.uuid4().hex}, synchronize_session=False)
+    if not changed:
+        db.session.rollback()
+        return jsonify(error="Заявка изменилась."), 409
+    db.session.commit()
+    return jsonify(ok=True)

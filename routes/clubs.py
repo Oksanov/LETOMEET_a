@@ -21,7 +21,7 @@ def club_form(data, user, club=None):
     defaults = club.presentation() if club else {}
     presentation = {}
     for field, limit, fallback in (
-        ("creator_names", 200, user.username), ("summary", 300, values["description"][:300]),
+        ("creator_names", 5100, user.username), ("summary", 300, values["description"][:300]),
         ("card_color", 20, "cream"), ("card_emoji", 20, ""),
         ("activity", 100, ""), ("duration", 50, ""), ("place", 100, "")
     ):
@@ -44,6 +44,27 @@ def club_form(data, user, club=None):
         if not photo or photo.user_id != user.id:
             return None, (jsonify(error="Загрузите изображение создателей клуба."), 400)
     presentation["creator_avatar_url"] = avatar
+    organizers = data.get("organizers")
+    if organizers is not None:
+        if not isinstance(organizers, list) or not 1 <= len(organizers) <= 50:
+            return None, (jsonify(error="Укажите от 1 до 50 организаторов."), 400)
+        clean = []
+        for item in organizers:
+            name = item.get("name") if isinstance(item, dict) else None
+            if not isinstance(name, str) or not 1 <= len(name.strip()) <= 100:
+                return None, (jsonify(error="Укажите имя каждого организатора."), 400)
+            url = item.get("avatar_url") or None
+            if url:
+                match = re.fullmatch(r"/media/([a-f0-9]{32})\.jpg", url) if isinstance(url, str) else None
+                photo = db.session.get(EventImage, match.group(1)) if match else None
+                if not photo or photo.user_id != user.id:
+                    return None, (jsonify(error="Загрузите аватарку организатора."), 400)
+            clean.append({"name": name.strip(), "avatar_url": url})
+        presentation["organizers"] = clean
+        presentation["creator_names"] = ", ".join(item["name"] for item in clean)
+        presentation["creator_avatar_url"] = clean[0]["avatar_url"]
+    elif club and "creator_names" not in data and "creator_avatar_url" not in data:
+        presentation["organizers"] = defaults["organizers"]
     values["presentation"] = presentation
     frequency = data.get("frequency", "")
     if not isinstance(frequency, str):
@@ -83,7 +104,7 @@ def club_form(data, user, club=None):
 
 @app.get("/api/clubs")
 def list_clubs():
-    return jsonify([club.to_dict() for club in Club.query.filter_by(status="approved").order_by(Club.name).all()])
+    return jsonify([club.to_dict() for club in Club.query.filter_by(status="approved").filter(visible_accounts(Club.owner_id)).order_by(Club.name).all()])
 
 
 @app.get("/api/clubs/<int:club_id>")
@@ -91,7 +112,7 @@ def club_detail(club_id):
     club = db.get_or_404(Club, club_id)
     user = current_user()
     private = bool(user and (user.id == club.owner_id or user.role == "admin"))
-    if club.status != "approved" and not private:
+    if (club.status != "approved" or not account_visible(club.owner_id)) and not private:
         return jsonify(error="Клуб ещё не опубликован."), 404
     result = club.to_dict(private=private)
     result["events"] = [event.to_dict() for event in Event.query.join(ClubEvent, ClubEvent.event_id == Event.id)

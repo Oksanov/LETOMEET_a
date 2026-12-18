@@ -13,8 +13,12 @@ def media(filename):
     if re.fullmatch(r"[a-f0-9]{32}\.jpg", filename):
         stored = db.session.get(EventImage, filename[:-4])
         if stored:
+            user = current_user()
+            if not account_visible(stored.user_id) and not (user and (user.id == stored.user_id or user.role == "admin")):
+                return "", 404
             response = send_file(io.BytesIO(stored.data), mimetype="image/jpeg", download_name=filename,
-                                 max_age=86400, etag=stored.id, conditional=True)
+                                 max_age=0, etag=stored.id, conditional=True)
+            response.headers["Cache-Control"] = "private, no-cache"
             response.headers["X-Content-Type-Options"] = "nosniff"
             return response
     # Keep pre-update local photo URLs working on persistent servers.

@@ -5,7 +5,7 @@ from main import *  # Shared application, models, and service helpers
 def event_comments(event_id):
     event = db.get_or_404(Event, event_id)
     user = current_user()
-    if event.status != "approved":
+    if event.status != "approved" or not account_visible(event.creator_id):
         return jsonify(error="Событие не опубликовано"), 404
     if request.method == "POST":
         if not user:
@@ -18,7 +18,7 @@ def event_comments(event_id):
             return jsonify(error="Подождите 10 секунд"), 429
         db.session.add(Comment(event_id=event_id, user_id=user.id, body=body))
         db.session.commit()
-    rows = Comment.query.filter_by(event_id=event_id).order_by(Comment.id.desc()).limit(100).all()
+    rows = Comment.query.filter_by(event_id=event_id).filter(visible_accounts(Comment.user_id) | (Comment.user_id == (user.id if user else None)) | (db.true() if user and user.role == "admin" else db.false())).order_by(Comment.id.desc()).limit(100).all()
     return jsonify([dict(id=c.id, body=c.body, author=db.session.get(User, c.user_id).username,
                          avatar_url=(db.session.get(Profile, c.user_id).avatar_url if db.session.get(Profile, c.user_id) else None),
                          created_at=c.created_at.isoformat()+"Z", can_delete=bool(user and (user.id == c.user_id or user.role == "admin"))) for c in rows])
@@ -36,7 +36,7 @@ def delete_comment(comment_id):
 @app.get("/api/events")
 def api_events():
     filtered = filter_events(
-        Event.query.filter_by(status="approved"),
+        Event.query.filter_by(status="approved").filter(visible_accounts(Event.creator_id)),
         request.args
     )
     return jsonify([event.to_dict() for event in filtered])
@@ -45,7 +45,7 @@ def api_events():
 def api_event(event_id):
     event = Event.query.get_or_404(event_id)
 
-    if event.status != "approved":
+    if event.status != "approved" or not account_visible(event.creator_id):
         user = current_user()
 
         if not user or (user.role != "admin" and event.creator_id != user.id):
@@ -153,7 +153,7 @@ def delete_event(event_id):
 def event_qr(event_id):
     # QR-коды публичны только для опубликованных мероприятий.
     event = Event.query.filter_by(id=event_id, status="approved").first()
-    if not event:
+    if not event or not account_visible(event.creator_id):
         return jsonify(error="QR-код доступен только для опубликованных мероприятий"), 404
 
     # PUBLIC_BASE_URL задаётся для корректной ссылки за reverse proxy.
