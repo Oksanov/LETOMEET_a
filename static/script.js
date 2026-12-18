@@ -557,7 +557,7 @@ async function adminPage() {
       </div>
 
       <section class="form-section">
-        <h2>Админы</h2>
+        <h2>Аккаунты</h2>
 
         <div id="admin-users">
           Загрузка...
@@ -740,28 +740,7 @@ async function adminPage() {
       </div>
     `;
 
-    document.querySelector('#admin-users').innerHTML =
-      users.users.length
-        ? users.users.map(user => `
-            <div class="admin-user">
-              <div>
-                <strong>
-                  ${escapeHtml(user.username)}
-                </strong>
-
-                <span class="small muted">
-                  ${escapeHtml(user.email)}
-                </span>
-              </div>
-
-              <span class="tag">
-                ${user.role === 'admin'
-                  ? 'admin'
-                  : 'user'}
-              </span>
-            </div>
-          `).join('')
-        : '<p class="muted">Пользователей пока нет.</p>';
+    renderAccountReviews(document.querySelector('#admin-users'), users.users);
 
   } catch {
     document.querySelector('#admin-users').innerHTML =
@@ -833,8 +812,10 @@ async function accountPage() {
 
       <h1>Личный кабинет</h1>
 
+      ${accountModerationNotice()}
       ${profileMarkup()}
       <section class="form-section club-account-section"><h2>Мои клубы</h2><div id="my-clubs">Загрузка…</div></section>
+      <section class="form-section"><h2>Клубы, в которых я состою</h2><div id="my-memberships">Загрузка…</div></section>
       <section class="form-section">
         <h2>Созданные мероприятия</h2>
 
@@ -857,6 +838,7 @@ async function accountPage() {
   try {
     bindProfile();
     loadMyClubs(content.querySelector("#my-clubs"));
+    loadMembershipAccount(content.querySelector("#my-memberships"));
     const [myEvents, registrations] = await Promise.all([
       getMyEvents(),
       getMyRegistrations()
@@ -1425,16 +1407,17 @@ async function eventPage(event, preview = false) {
     return;
   }
 
-  const published = event.status === "approved";
+  const published = event.status === "approved" && !event.account_hidden;
   document.body.classList.toggle("club-page", Boolean(event.club_id));
   content.innerHTML = `
     <a class="back" href="${preview ? '#create' : '#' + eventsView}">
       ← ${preview ? 'Вернуться к форме' : (eventsView === 'map' ? 'К карте событий' : 'К списку событий')}
     </a>
 
+    ${event.account_hidden ? `<p class="notice">${currentUser?.id===event.creator_id ? ACCOUNT_NOTICE : 'Аккаунт организатора на модерации. Событие скрыто.'}</p>` : ''}
     ${preview ? '<p class="notice">Предпросмотр заявки. Она ещё не отправлена и не опубликована.</p>' : ''}
     ${!preview && !published ? `<section class="notice" role="status">
-      <h2>${({rejected:'Заявка отклонена',revision:'Событие возвращено на доработку',past:'Событие завершено'})[event.status] || 'Событие сохранено — ожидает одобрения'}</h2>
+      <h2>${({rejected:'Заявка отклонена',revision:'Событие возвращено на доработку',past:'Событие завершено'})[event.status] || (event.account_hidden && event.status === 'approved' ? 'Событие одобрено, но скрыто' : 'Событие сохранено — ожидает одобрения')}</h2>
       <p>${event.status === 'past' ? 'Событие завершилось и перенесено в архив.' : event.status === 'rejected' ? 'Заявка полностью отклонена. При необходимости создайте новое событие.' : 'Пока событие не опубликовано, оно не отображается в каталоге и на карте. После исправления отправьте его на модерацию.'}</p>
       ${event.moderation_comment ? `<p>Комментарий администратора: ${escapeHtml(event.moderation_comment)}</p>` : ''}
       <a href="#account">Мои события</a>
@@ -1567,7 +1550,7 @@ async function eventPage(event, preview = false) {
     joinButton.textContent = 'Вы идёте · открыть контакты';
     leaveButton.style.display = currentUser?.id === event.creator_id ? 'none' : 'inline-block';
 
-    event.count += 1;
+    if (!['pending','rejected'].includes(currentUser?.account_status)) event.count += 1;
 
     document.querySelector('#count').textContent =
       'Участников: ' + event.count;
@@ -1705,6 +1688,7 @@ function createPage(editEvent = null, club = null) {
       ${club ? `<p class="notice">От лица клуба «${escapeHtml(club.name)}»</p>` : ''}
       ${editEvent ? `<section class="notice"><strong>Изменения должны пройти модерацию.</strong><p>${editEvent.status === 'approved' ? 'До одобрения изменений на сайте останется текущая опубликованная версия.' : 'Событие появится в каталоге и на карте после одобрения.'} Записи участников и комментарии сохранятся.</p><p>${escapeHtml(editEvent.moderation_comment || '')}</p><a href="#event/${editEvent.id}">Вернуться к событию</a></section>` : ''}
 
+      ${accountModerationNotice()}
       <form id="event-form">
         <div class="form-grid">
 
@@ -2225,7 +2209,8 @@ async function render() {
       await adminPage();
 
     } else if (route === 'account') {
-      await accountPage();
+      await loadUser();
+      if (location.hash === hash) await accountPage();
 
   } else {
     content.innerHTML =
@@ -2307,7 +2292,7 @@ async function commentsPanel(eventId) {
       const r = await fetch(`/api/events/${eventId}/comments`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({body:form.elements.body.value})});
       const data = await r.json();
       if (!r.ok) throw new Error(data.error);
-      form.reset(); status.textContent = ''; await refresh();
+      form.reset(); status.textContent = ['pending','rejected'].includes(currentUser?.account_status) ? ACCOUNT_NOTICE : ''; await refresh();
     } catch(e) { status.textContent = e.message; }
     finally { button.disabled = false; }
   };

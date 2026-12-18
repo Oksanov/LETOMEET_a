@@ -111,6 +111,7 @@ async function clubDetailPage(id) {
     if (location.hash !== hash || !host.isConnected) return;
     const owner = currentUser?.id === club.owner_id;
     host.innerHTML = `<article class="club-detail">
+      ${club.account_hidden ? `<p class="notice">${owner ? ACCOUNT_NOTICE : 'Аккаунт представителя на модерации. Клуб скрыт.'}</p>` : ''}
       ${club.change_status ? `<p class="notice">${club.change_status === 'pending' ? 'Изменения на модерации. Текущая страница опубликована.' : escapeHtml(club.change_comment || 'Изменения рассмотрены.')}</p>` : ''}
       ${club.status !== 'approved' ? `<p class="notice">${escapeHtml(clubStatuses[club.status])}${club.moderation_comment ? ' · ' + escapeHtml(club.moderation_comment) : ''}</p>` : ''}
       <div class="club-banner">${club.banner_url ? `<img src="${escapeHtml(club.banner_url)}" alt="Баннер клуба">` : ''}</div>
@@ -122,10 +123,12 @@ async function clubDetailPage(id) {
           ${club.schedule.frequency ? `<p>${escapeHtml(club.schedule.place)} · ${escapeHtml(club.schedule.room)}</p>` : ''}
         </section>
         ${owner ? clubOwnerActions(club) : ''}
+        ${owner || (club.status === "approved" && !club.account_hidden) ? '<section class="form-section" id="club-membership-panel">Загрузка…</section>' : ''}
         <section class="form-section"><h2>Ближайшие встречи</h2>
           ${club.events.length ? club.events.map(event => `<a class="club-meeting-link" href="#event/${event.id}"><strong>${escapeHtml(event.title)}</strong><span class="small muted">${dateLabel(event.date)} · ${escapeHtml(event.time)} · ${escapeHtml(event.room)}</span><span class="tag">${escapeHtml(event.type)}</span></a>`).join('') : '<p class="muted">Нет предстоящих встреч.</p>'}
         </section>
       </div></article>`;
+    await loadClubMembership(host.querySelector("#club-membership-panel"),club);
   } catch (error) { clubError(host, error); }
 }
 
@@ -236,12 +239,13 @@ async function clubFormPage(id = null) {
   content.innerHTML = `<section class="event-form club-form">
     <a class="back" href="#clubs">← К клубам</a><h1>${id ? 'Редактировать клуб' : 'Добавить страницу клуба'}</h1>
     <p class="muted">${club.status === 'approved' ? 'Изменения будут опубликованы после модерации.' : 'После одобрения вы станете представителем клуба и сможете создавать встречи от его лица.'}</p>
+    ${accountModerationNotice()}
     <form id="club-form">
       <div class="form-grid">
-        <label class="field full">Название<input name="name" maxlength="150" required value="${escapeHtml(club.name || '')}"></label>
+        <label class="field full">Название<input name="name" maxlength="150" placeholder="Например, Шахматный клуб" required value="${escapeHtml(club.name || '')}"></label>
         ${cardDesignMarkup(club.card_color || 'cream','Оформление карточки клуба')}
         <label class="field full">Краткое описание<input name="summary" maxlength="300" required value="${escapeHtml(club.summary || '')}" placeholder="Коротко: чем занимается клуб"></label>
-        <label class="field full">Описание и детали<textarea name="description" maxlength="4000" required>${escapeHtml(club.description || '')}</textarea></label>
+        <label class="field full">Описание и детали<textarea name="description" placeholder="Чем занимается клуб, как проходят встречи, где узнавать новости" maxlength="4000" required>${escapeHtml(club.description || '')}</textarea></label>
         ${[['image','Аватарка клуба'],['banner','Баннер клуба']].map(([key,label]) => `<div class="field full club-photo-field"><label for="club-${key}">${label}</label><input type="file" id="club-${key}" accept="image/jpeg,image/png,image/webp" data-club-photo="${key}"><img data-club-preview="${key}" class="club-photo-preview ${key}" alt="" hidden><button type="button" class="secondary" data-club-remove="${key}">Убрать фото</button></div>`).join('')}
       </div>
       <section class="form-section">
@@ -251,7 +255,7 @@ async function clubFormPage(id = null) {
           <label class="field" id="club-weekday">День недели<select name="weekday">${clubWeekdays.map((label,index) => `<option value="${index}">${label}</option>`).join('')}</select></label>
           <label class="field">Начало<input name="time" type="text" inputmode="numeric" placeholder="ЧЧ:ММ" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" maxlength="5" required></label>
           <label class="field">Окончание<input name="end" type="text" inputmode="numeric" placeholder="ЧЧ:ММ" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" maxlength="5" required></label>
-          <label class="field">Где именно<input name="room" list="club-rooms" maxlength="100" required></label><datalist id="club-rooms"></datalist>
+          <label class="field">Где именно<input name="room" placeholder="Кабинет или точное место встречи" list="club-rooms" maxlength="100" required></label><datalist id="club-rooms"></datalist>
           <label class="field full">ЛС представителя<input name="contact" maxlength="200" placeholder="Ник в Telegram или школьная почта" required></label>
           <p class="small muted full">Первая встреча в ближайший выбранный день. Ежемесячная встреча повторяется в ту же по счёту неделю месяца.</p>
         </div>
@@ -329,7 +333,7 @@ async function clubFormPage(id = null) {
     if (organizers.length >= 50) return;
     const row = document.createElement('div');
     row.className = 'club-organizer-row';
-    row.innerHTML = `<label class="field">Имя организатора<input data-organizer-name required maxlength="100" value="${escapeHtml(initial.name || '')}"></label>
+    row.innerHTML = `<label class="field">Имя организатора<input data-organizer-name placeholder="Имя и фамилия" required maxlength="100" value="${escapeHtml(initial.name || '')}"></label>
       <div class="field"><label>Аватарка<input type="file" data-organizer-photo accept="image/jpeg,image/png,image/webp"></label>
       <img data-organizer-preview class="club-photo-preview image" alt="" hidden><button type="button" class="plain" data-remove-photo>Убрать фото</button></div>
       <button type="button" class="secondary" data-remove-organizer aria-label="Удалить организатора">×</button>`;

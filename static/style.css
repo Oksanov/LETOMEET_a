@@ -1126,3 +1126,16 @@ body.club-page .site-header {background:var(--club-header)}
 .club-creation-warning li {margin:8px 0}
 .club-creation-warning ul {padding-left:24px;margin:16px 0 24px}
 .club-creation-warning .primary {margin-top:16px}
+
+/* Admin actions must not compress the description into a narrow column. */
+#admin-events .account-event {flex-direction:column;align-items:stretch;gap:16px}
+#admin-events .admin-event-main {width:100%;min-width:0;overflow-wrap:anywhere}
+#admin-events .admin-event-actions {width:100%;min-width:0;flex-wrap:wrap;justify-content:flex-start}
+#admin-events .admin-event-actions a,#admin-events .admin-event-actions button {max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.account-review,.membership-row {border:1px solid var(--outline);padding:16px;border-radius:8px;margin:10px 0;overflow-wrap:anywhere}
+.account-review-identity {display:flex;gap:12px;align-items:center}
+.account-review-identity .profile-avatar {width:56px;height:56px;flex-basis:56px}
+.account-review-banner {display:block;width:100%;max-height:120px;object-fit:cover;margin:12px 0;border-radius:6px}
+#club-membership-panel .actions,.account-review .actions {flex-wrap:wrap}
+#club-membership-panel form {max-width:480px}
+#club-membership-panel [data-leave-club] {margin-top:12px}
