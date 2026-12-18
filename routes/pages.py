@@ -11,7 +11,9 @@ def favicon():
 @app.get("/map")
 @app.get("/clubs")
 @app.get("/clubs/<int:club_id>")
-def index_pages(event_id=None, club_id=None):
+@app.get("/flashmobs")
+@app.get("/flashmobs/<int:flashmob_id>")
+def index_pages(event_id=None, club_id=None, flashmob_id=None):
     return render_template("index.html")
 
 @app.get("/admin")

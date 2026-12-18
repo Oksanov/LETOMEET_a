@@ -1,5 +1,6 @@
 """Events endpoints."""
 from main import *  # Shared application, models, and service helpers
+from flashmob_service import flashmob_tag, set_flashmob
 
 @app.route("/api/events/<int:event_id>/comments", methods=["GET", "POST"])
 def event_comments(event_id):
@@ -78,9 +79,14 @@ def api_create_event():
     values, error = event_form(data, user.id)
     if error:
         return error
+    try:
+        flashmob_id = flashmob_tag(data, values["date"])
+    except ValueError as error:
+        return jsonify(error=str(error)),400
     event = Event(**values, creator_id=user.id, status="pending", count=1)
     db.session.add(event)
     db.session.flush()
+    set_flashmob(event.id, flashmob_id)
     if club:
         db.session.add(ClubEvent(event_id=event.id, club_id=club.id, kind="special"))
     db.session.add(Registration(user_id=user.id, event_id=event.id))
@@ -109,7 +115,13 @@ def api_edit_event(event_id):
     values, error = event_form(data, user.id, event)
     if error:
         return error
+    tag = db.session.get(EventFlashmob,event.id)
+    try:
+        flashmob_id = flashmob_tag(data, values["date"], tag.flashmob_id if tag else None)
+    except ValueError as error:
+        return jsonify(error=str(error)),400
     if event.status == "approved":
+        values["flashmob_id"] = flashmob_id
         change = db.session.get(EventChange, event.id)
         if not change:
             change = EventChange(event_id=event.id)
@@ -125,6 +137,7 @@ def api_edit_event(event_id):
     if not changed:
         db.session.rollback()
         return jsonify(error="Статус уже изменился. Обновите страницу."), 409
+    set_flashmob(event_id,flashmob_id)
     db.session.commit()
     db.session.expire_all()
     return jsonify(success=True, message="Исправленное мероприятие отправлено на повторную модерацию", event=db.session.get(Event, event_id).to_dict())
@@ -145,6 +158,9 @@ def delete_event(event_id):
     EventChange.query.filter_by(event_id=event_id).delete(synchronize_session=False)
     Comment.query.filter_by(event_id=event_id).delete(synchronize_session=False)
     Registration.query.filter_by(event_id=event_id).delete(synchronize_session=False)
+    set_flashmob(event_id,None)
+    EventNotice.query.filter_by(event_id=event_id).delete(synchronize_session=False)
+    NotificationInterest.query.filter_by(kind="event",value=str(event_id)).delete(synchronize_session=False)
     db.session.delete(event)
     db.session.commit()
     return jsonify(success=True)

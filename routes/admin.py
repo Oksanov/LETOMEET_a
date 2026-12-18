@@ -1,5 +1,6 @@
 """Admin endpoints."""
 from main import *  # Shared application, models, and service helpers
+from flashmob_service import flashmob_tag, set_flashmob
 
 @app.get("/api/admin/users")
 def admin_users():
@@ -62,10 +63,18 @@ def approve_event(event_id):
             return jsonify(error="Сначала одобрите клуб в разделе клубов"), 409
     event = Event.query.filter_by(id=event_id).with_for_update().first_or_404()
     change = db.session.get(EventChange, event.id)
+    tag = db.session.get(EventFlashmob,event.id)
+    previous = tag.flashmob_id if tag else None
+    values = json.loads(change.payload) if change and change.state=="pending" else {}
+    try:
+        flashmob_id = flashmob_tag(values, values.get("date",event.date),previous,require_available=False)
+    except ValueError as error:
+        return jsonify(error=str(error)),409
+    notice = "publication" if event.status=="pending" else "update"
     if event.status == "approved" and change and change.state == "pending":
         if (request.get_json(silent=True) or {}).get("change_id") != change.version:
             return jsonify(error="Автор обновил изменения. Обновите админ-панель перед одобрением."), 409
-        values = json.loads(change.payload)
+        values.pop("flashmob_id",None)
         if values["date"] < school_today().isoformat():
             return jsonify(error="Дата изменений уже прошла. Верните изменения автору для исправления."), 409
         for field, value in values.items():
@@ -77,6 +86,8 @@ def approve_event(event_id):
         event.moderation_comment = None
     else:
         return jsonify(error="Нет изменений, ожидающих одобрения"), 409
+    set_flashmob(event.id,flashmob_id)
+    db.session.add(EventNotice(event_id=event.id,kind=notice,flashmob_id=flashmob_id if notice=="publication" or previous!=flashmob_id else None))
     db.session.commit()
     return jsonify(success=True, event=event.to_dict(include_changes=True))
 

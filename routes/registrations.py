@@ -68,6 +68,7 @@ def leave_event(event_id):
         return jsonify({"error": "Мероприятие не найдено"}), 404
 
     db.session.delete(registration)
+    NotificationInterest.query.filter_by(user_id=user_id,kind="event",value=str(event_id)).delete(synchronize_session=False)
 
     if event.count > 0:
         event.count -= 1
