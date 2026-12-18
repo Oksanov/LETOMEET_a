@@ -1139,3 +1139,76 @@ body.club-page .site-header {background:var(--club-header)}
 #club-membership-panel .actions,.account-review .actions {flex-wrap:wrap}
 #club-membership-panel form {max-width:480px}
 #club-membership-panel [data-leave-club] {margin-top:12px}
+
+:root {
+  --flash-surface: #f5eef9;
+  --flash-edge: #d7c6e4;
+  --flash-ink: #5e3975;
+  --flash-font: "Trebuchet MS", "Nunito", system-ui, sans-serif;
+}
+
+:root[data-theme="dark"] {
+  --flash-surface: #302638;
+  --flash-edge: #655071;
+  --flash-ink: #e4c3f5;
+}
+
+.flash-nav {color: var(--flash-ink); font-weight: 700}
+.flash-page {max-width: 1050px; margin-inline: auto}
+.flash-page h1, .flash-page h2, .flash-page h3, .flash-filters legend {
+  color: var(--flash-ink);
+  font-family: var(--flash-font);
+}
+.flash-page > h1 {font-size: clamp(32px, 5vw, 48px)}
+.flash-section {margin-block: 26px}
+.flash-panel {
+  background: var(--flash-surface);
+  border: 1px solid var(--flash-edge);
+  border-radius: 20px;
+  padding: clamp(14px, 2.4vw, 24px);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.flash-grid {display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px}
+.flash-card {display: block; color: inherit; text-decoration: none; transition: background-color .18s, border-color .18s}
+.flash-card:hover {background: color-mix(in srgb, var(--flash-surface) 85%, var(--flash-edge)); border-color: var(--flash-ink); text-decoration: none}
+.flash-card h3 {margin: 6px 0}
+.flash-card p, .flash-hero > p:first-child {margin: 0}
+.flash-date {font-size: .86rem; color: var(--flash-ink)}
+.flash-past h2 {font-size: 1.15rem}
+.flash-past .flash-grid {grid-template-columns: repeat(3, minmax(0, 1fr))}
+.flash-past .flash-card {padding: 12px 16px}
+.flash-past .flash-card h3 {font-size: .98rem}
+.flash-hero h1 {margin-block: 6px}
+.flash-hero button {margin-top: 16px}
+.flash-organizer {font-weight: 650}
+.flash-description {white-space: pre-wrap; overflow-wrap: anywhere}
+.flash-event-links {padding-inline-start: 1.25em}
+.flash-event-links li {margin-block: .4em}
+.flash-panel summary {cursor: pointer; color: var(--flash-ink); font-weight: 700; font-family: var(--flash-font)}
+.flash-admin-item summary .flash-date {display: block; margin-top: 4px; font-weight: 400}
+.flash-form, .flash-review {margin-top: 16px}
+.flash-review + .flash-review {border-top: 1px solid var(--flash-edge); padding-top: 12px}
+.flash-filters {margin: 0 0 14px; padding: 8px 12px 12px}
+.flash-filters legend {font-size: 1.12rem; font-weight: 700; padding-inline: 5px}
+.flash-filter {display: flex; align-items: flex-start; gap: 8px; font-family: var(--flash-font); font-weight: 650; color: var(--flash-ink); margin-block: 5px}
+.flash-filter input {margin-top: .25em; accent-color: var(--flash-ink)}
+.flash-filters > a {display: inline-block; margin-top: 6px; color: var(--flash-ink)}
+.tag.flash-tag {background: var(--flash-surface); border: 1px solid var(--flash-edge); color: var(--flash-ink)}
+.flash-footer, .catalog-notification-note {margin-block: 28px 8px}
+.notification-settings summary {cursor: pointer}
+.notification-settings summary h2 {display: inline}
+.notification-settings .filter-group {margin-block: 12px}
+.event-notifications {margin-block: 14px}
+.event-notifications p, .flash-hero [role="status"] {margin: 6px 0 0}
+
+@media (min-width: 1001px) and (max-width: 1190px) {
+  .site-header {gap: 8px; padding-inline: 12px}
+  .site-header #navigation {font-size: 13px; gap: 8px}
+  .site-header .auth-account-name {max-width: 74px}
+}
+
+@media (max-width: 640px) {
+  .flash-grid, .flash-past .flash-grid {grid-template-columns: 1fr}
+  .flash-panel {border-radius: 16px}
+}

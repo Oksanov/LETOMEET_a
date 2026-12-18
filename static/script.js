@@ -5,6 +5,7 @@ const dialog = document.querySelector('#contacts');
 
 const filters = {
   activity: [],
+  flashmob: [],
   type: [],
   duration: [],
   place: [],
@@ -59,7 +60,7 @@ function dateLabel(date) {
 function tags(event) {
   return [event.activity, event.type, event.duration, event.place]
     .map(tag => `<span class="tag">${escapeHtml(tag)}</span>`)
-    .join('');
+    .join('') + (event.flashmob_name ? `<span class="tag flash-tag">${escapeHtml(event.flashmob_name)}</span>` : '');
 }
 
 
@@ -109,6 +110,7 @@ function readFilters(form) {
     filters[group.key] = data.getAll(group.key);
   });
 
+  if (form.id === 'filter-form' && form.closest('.catalog-layout')) filters.flashmob = data.getAll('flashmob');
   filters.from = data.get('from') || '';
   filters.to = data.get('to') || '';
 
@@ -185,6 +187,7 @@ function updateAuthPanel() {
 
   document.querySelector('#logout-button').onclick =
     async () => {
+      await Promise.race([disconnectPushDevice().catch(() => {}), new Promise(resolve => setTimeout(resolve, 1500))]);
       await fetch('/api/auth/logout', {
         method: 'POST'
       });
@@ -563,6 +566,10 @@ async function adminPage() {
           Загрузка...
         </div>
       </section>
+      <section class="form-section">
+        <h2>Флешмобы</h2>
+        <div id="admin-flashmobs">Загрузка…</div>
+      </section>
         <section class="form-section">
           <h2>Мероприятия</h2>
 
@@ -601,6 +608,8 @@ async function adminPage() {
   `;
 
   loadAdminClubs(content.querySelector("#admin-clubs"));
+  loadAdminFlashmobs(content.querySelector('#admin-flashmobs'));
+
   try {
     const [statsResponse, usersResponse] =
       await Promise.all([
@@ -665,6 +674,7 @@ async function adminPage() {
                 · ${escapeHtml(event.place)} · ${escapeHtml(event.room)}
               </p>
               <p class="muted">${escapeHtml(event.summary)}</p>
+              ${event.flashmob_name ? `<p><a class="tag flash-tag" href="#flashmob/${event.flashmob_id}">${escapeHtml(event.flashmob_name)}</a></p>` : ''}
               ${event.change_status === 'pending' ? `<details><summary>Описание и детали изменений</summary><p class="description">${escapeHtml(event.description)}</p><div class="chips">${tags(event)}</div><div>${contactLinks(event)}</div></details>` : ''}
               <p>Статус: <strong>${({
                 pending: 'На модерации',
@@ -832,11 +842,14 @@ async function accountPage() {
         </div>
       </section>
 
+      ${notificationsMarkup()}
+
     </section>
   `;
 
   try {
     bindProfile();
+    bindNotificationSettings(content.querySelector('#notification-settings'));
     loadMyClubs(content.querySelector("#my-clubs"));
     loadMembershipAccount(content.querySelector("#my-memberships"));
     const [myEvents, registrations] = await Promise.all([
@@ -1023,6 +1036,7 @@ function clearFilters() {
     filters[group.key] = [];
   });
 
+  filters.flashmob = [];
   filters.from = '';
   filters.to = '';
   render();
@@ -1168,6 +1182,7 @@ function filteredEvents() {
       filterGroups.every(group =>
         group.key === 'place' || !filters[group.key].length || filters[group.key].includes(event[group.key])
       ) &&
+      (!filters.flashmob.length || filters.flashmob.includes(String(event.flashmob_id))) &&
       (!filters.from || event.date >= filters.from) &&
       (!filters.to || event.date <= filters.to)
     )
@@ -1286,7 +1301,9 @@ function updateList() {
 
 
 
-function catalogPage() {
+function catalogPage(flashmobs) {
+  const active = flashmobs.flashmobs.filter(item => flashmobPhase(item, flashmobs.today) === 'active');
+  filters.flashmob = filters.flashmob.filter(id => active.some(item => String(item.id) === id));
   content.innerHTML = `
     <div class="heading">
       <h1>Список событий</h1>
@@ -1297,13 +1314,15 @@ function catalogPage() {
       <button class="mobile-filter-toggle secondary" id="mobile-filter-toggle" type="button" aria-expanded="false" aria-controls="catalog-filter-panel">☷ Фильтры</button>
       <aside class="sidebar" id="catalog-filter-panel"><div class="catalog-filters"><h2>Фильтры событий</h2><button type="button" class="plain mobile-filter-close" id="mobile-filter-close">Закрыть ×</button>
         <form id="filter-form">
+          ${flashmobFilters(flashmobs)}
           ${filterFields()}
           <button class="plain" type="button" id="reset">Сбросить фильтры</button>
         </form>
       </div></aside>
 
       <section id="results" aria-label="События" aria-live="polite"></section>
-    </div>`;
+    </div>
+    <p class="small muted catalog-notification-note">Если не нашли заинтересовавшего вас события, можете настроить уведомления в <a href="${currentUser ? '#account/notifications' : '#login'}">личном кабинете</a> по тегам.</p>`;
 
   const filterToggle=document.querySelector('#mobile-filter-toggle');
   const filterPanel=document.querySelector('#catalog-filter-panel');
@@ -1456,7 +1475,7 @@ async function eventPage(event, preview = false) {
             (preview || !published)
               ? ''
               : `<div class="join-line">
-                <button id="join" class="primary">
+                <button id="join" class="primary" disabled>
                     Я пойду
                 </button>
 
@@ -1507,6 +1526,7 @@ async function eventPage(event, preview = false) {
       const leaveButton = document.querySelector('#leave');
 
       if (!currentUser) {
+        joinButton.disabled = false;
         joinButton.textContent = 'Войти, чтобы записаться';
 
         joinButton.onclick = () => {
@@ -1530,16 +1550,17 @@ async function eventPage(event, preview = false) {
     leaveButton.style.display = currentUser?.id === event.creator_id ? 'none' : 'inline-block';
   }
 
+  joinButton.disabled = false;
   joinButton.onclick = async () => {
     if (isJoined) {
-      document.querySelector('#dialog-links').innerHTML =
-        contactLinks(event);
-
-      dialog.showModal();
+      openEventContacts(event);
       return;
     }
 
+    joinButton.disabled = true;
     const success = await joinEvent(event.id);
+    joinButton.disabled = false;
+    if (!joinButton.isConnected) return;
 
     if (!success) {
       return;
@@ -1555,10 +1576,7 @@ async function eventPage(event, preview = false) {
     document.querySelector('#count').textContent =
       'Участников: ' + event.count;
 
-    document.querySelector('#dialog-links').innerHTML =
-      contactLinks(event);
-
-    dialog.showModal();
+    openEventContacts(event);
   };
 
   leaveButton.onclick = async () => {
@@ -1809,6 +1827,8 @@ function createPage(editEvent = null, club = null) {
           </div>
         </section>
 
+        <section class="form-section" id="event-flashmob-field"><p class="small muted">Загружаем флешмобы…</p></section>
+
         <p class="muted">После сохранения на странице события появятся кнопки для отправки приглашения в Telegram, WhatsApp и другие приложения. Событие станет доступно всем после модерации.</p>
         <p class="error" id="form-error" role="alert"></p>
 
@@ -1858,6 +1878,7 @@ function createPage(editEvent = null, club = null) {
   }
 
   bindCardDesign(form);
+  bindEventFlashmob(form, formValues);
 
   const imageInput = form.elements.image;
   const imagePanel = form.querySelector('#image-preview-panel');
@@ -1928,6 +1949,7 @@ function createPage(editEvent = null, club = null) {
     try {
 
     const data = Object.fromEntries(new FormData(form));
+    if ('flashmob_id' in data) data.flashmob_id = data.flashmob_id ? Number(data.flashmob_id) : null;
     if (/^\d{2}\.\d{2}\.\d{4}$/.test(data.date)) data.date = data.date.split('.').reverse().join('-');
 
     const imageFile = croppedEventFile;
@@ -2092,8 +2114,9 @@ async function render() {
 
   const hash = location.hash;
   const eventPath = location.pathname.match(/^\/events\/(\d+)\/?$/);
+  const flashmobPath = location.pathname.match(/^\/flashmobs\/(\d+)\/?$/);
   const clubPath = location.pathname.match(/^\/clubs\/(\d+)\/?$/);
-  const route = hash.slice(1) || (clubPath ? `club/${clubPath[1]}` : eventPath ? `event/${eventPath[1]}` :
+  const route = hash.slice(1) || (flashmobPath ? `flashmob/${flashmobPath[1]}` : location.pathname === '/flashmobs' ? 'flashmobs' : clubPath ? `club/${clubPath[1]}` : eventPath ? `event/${eventPath[1]}` :
     location.pathname === '/map' ? 'map' : location.pathname === '/events' ? 'catalog' : location.pathname === '/clubs' ? 'clubs' : location.pathname === '/admin' ? 'admin' : 'home');
   if (route !== 'clubs/create/form') clubCreationAccepted = false;
   document.body.classList.toggle('is-entry', route === 'home' || route === 'clubs');
@@ -2104,7 +2127,7 @@ async function render() {
   navigation.querySelectorAll('a').forEach(link => {
     link.removeAttribute('aria-current');
 
-    if (link.hash === '#' + route || (link.hash === '#clubs' && (route.startsWith('clubs/') || route.startsWith('club/')))) {
+    if (link.hash === '#' + route || (link.hash === '#flashmobs' && /^flashmobs?\//.test(route)) || (link.hash === '#clubs' && (route.startsWith('clubs/') || route.startsWith('club/')))) {
       link.setAttribute('aria-current', 'page');
     }
   });
@@ -2127,6 +2150,10 @@ async function render() {
     await createClubEventPage(Number(route.split('/')[2]));
   } else if (/^club\/\d+$/.test(route)) {
     await clubDetailPage(Number(route.split('/')[1]));
+  } else if (route === 'flashmobs' || route === 'flashmobs/upcoming') {
+    await flashmobsPage(route.endsWith('/upcoming'));
+  } else if (/^flashmob\/\d+$/.test(route)) {
+    await flashmobPage(Number(route.split('/')[1]));
   } else if (route === 'about') {
     aboutPage();
 
@@ -2141,13 +2168,15 @@ async function render() {
     filtersPage();
 
   } else if (route === 'catalog') {
+    const flashmobs = clubRequest('/api/flashmob-filters').catch(() => ({today: '', flashmobs: []}));
     try { await loadData(); } catch (error) {
       if (location.hash === hash) content.innerHTML = `<p class="error">${escapeHtml(error.message)}</p>`;
       return;
     }
     if (location.hash !== hash) return;
     eventsView = 'catalog';
-    catalogPage();
+    const flashmobData = await flashmobs;
+    if (location.hash === hash) catalogPage(flashmobData);
 
   } else if (route === 'map' || route.startsWith('map/')) {
     eventsView = 'map';
@@ -2208,9 +2237,18 @@ async function render() {
     } else if (route === 'admin') {
       await adminPage();
 
-    } else if (route === 'account') {
+    } else if (route === 'account' || route === 'account/notifications') {
       await loadUser();
-      if (location.hash === hash) await accountPage();
+      if (location.hash === hash) {
+        await accountPage();
+        if (route.endsWith('/notifications')) {
+          const settings = content.querySelector('#notification-settings');
+          if (settings) {
+            settings.open = true;
+            requestAnimationFrame(() => settings.scrollIntoView());
+          }
+        }
+      }
 
   } else {
     content.innerHTML =
