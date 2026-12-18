@@ -33,6 +33,7 @@ class User(db.Model):
     def to_dict(self):
         profile = db.session.get(Profile, self.id)
         appearance = db.session.get(ProfileAppearance, self.id)
+        review = db.session.get(AccountModeration, self.id)
         return {
             "id": self.id,
             "username": self.username,
@@ -40,6 +41,9 @@ class User(db.Model):
             "avatar_url": (profile.avatar_url if profile else None),
             "banner_url": (profile.banner_url if profile else None),
             "role": self.role,
+            "account_status": review.status if review else "approved",
+            "account_comment": review.comment if review else None,
+            "account_version": review.version if review else None,
             "avatar_color": appearance.avatar_color if appearance else "#e3cd86",
             "banner_color": appearance.banner_color if appearance else "#e3cd86"
         }
@@ -131,7 +135,8 @@ class Event(db.Model):
             "end": self.end,
             "regular": self.regular,
             "organizer": self.organizer,
-            "count": self.count,
+            "count": max(0, (self.count or 0) - Registration.query.filter_by(event_id=self.id).filter(~visible_accounts(Registration.user_id)).count()),
+            "account_hidden": not account_visible(self.creator_id),
             "chat": self.chat,
             "contact": self.contact,
             "status": self.status,
@@ -148,7 +153,7 @@ class Event(db.Model):
             if club:
                 presentation = club.presentation()
                 result.update(club_id=club.id, club_name=club.name, club_kind=link.kind,
-                              club_creator_names=presentation["creator_names"],
+                              club_creator_names=presentation["creator_names"], club_organizers=presentation["organizers"],
                               club_creator_avatar_url=presentation["creator_avatar_url"], club_image_url=club.image_url,
                               club_frequency=json.loads(club.schedule).get("frequency") if link.kind == "regular" else None)
 
@@ -229,6 +234,10 @@ class Club(db.Model):
                     "place": schedule.get("place", ""), "summary": self.description[:300]}
         if stored:
             defaults.update(json.loads(stored.payload))
+        if not defaults.get("organizers"):
+            names = [name.strip() for name in defaults["creator_names"].split(",") if name.strip()]
+            defaults["organizers"] = [{"name": name, "avatar_url": defaults["creator_avatar_url"] if i == 0 else None}
+                                      for i,name in enumerate(names)]
         return defaults
 
     def to_dict(self, private=False):
@@ -239,6 +248,7 @@ class Club(db.Model):
             "name": self.name, "description": self.description,
             "image_url": self.image_url, "banner_url": self.banner_url,
             "schedule": json.loads(self.schedule), "status": self.status,
+            "account_hidden": not account_visible(self.owner_id),
         }
         result.update(self.presentation())
         if not private:
@@ -261,3 +271,35 @@ class ClubPresentation(db.Model):
     """Additional club card and tag settings, kept separate for existing databases."""
     club_id = db.Column(db.Integer, db.ForeignKey("club.id"), primary_key=True)
     payload = db.Column(db.Text, nullable=False)
+
+class AccountModeration(db.Model):
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), primary_key=True)
+    status = db.Column(db.String(20), nullable=False, default="pending")
+    comment = db.Column(db.Text)
+    version = db.Column(db.String(32), nullable=False, default=lambda: uuid.uuid4().hex)
+
+
+def account_visible(user_id):
+    if user_id is None:
+        return True
+    review = db.session.get(AccountModeration, user_id)
+    return not review or review.status == "approved"
+
+
+def visible_accounts(column):
+    """Existing accounts without a review row are considered approved."""
+    return ~column.in_(db.select(AccountModeration.user_id).where(AccountModeration.status != "approved")) | column.is_(None)
+
+
+class ClubMembership(db.Model):
+    club_id = db.Column(db.Integer, db.ForeignKey("club.id"), primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), primary_key=True)
+    contact = db.Column(db.String(200), nullable=False)
+    status = db.Column(db.String(20), nullable=False, default="pending")
+    comment = db.Column(db.Text)
+    version = db.Column(db.String(32), nullable=False, default=lambda: uuid.uuid4().hex)
+
+    def to_dict(self):
+        user = db.session.get(User, self.user_id)
+        return {"club_id": self.club_id, "user_id": self.user_id, "username": user.username if user else "",
+                "status": self.status, "contact": self.contact, "comment": self.comment, "version": self.version}
